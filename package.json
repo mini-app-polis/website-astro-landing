@@ -1,0 +1,30 @@
+{
+  "name": "website-astro-landing",
+  "version": "0.0.0",
+  "description": "The kaianolevine.com landing page: one page pointing to the software and West Coast Swing sites.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "typecheck": "astro check",
+    "test:unit": "node --test \"tests/unit/*.test.mjs\"",
+    "test:e2e": "node --test \"tests/e2e/*.test.mjs\""
+  },
+  "repository": "https://github.com/mini-app-polis/website-astro-landing.git",
+  "homepage": "https://kaianolevine.com",
+  "license": "ISC",
+  "dependencies": {
+    "astro": "7.4.14"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "svgo": "^4.0.2",
+    "undici": "^7.29.0"
+  }
+}

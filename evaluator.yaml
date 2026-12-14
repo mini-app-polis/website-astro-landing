@@ -1,0 +1,15 @@
+# website-astro-landing / evaluator.yaml
+# Per-repo evaluation configuration — ecosystem-standards ADR-0001, ADR-0002
+
+type: static-site
+
+traits:
+  - cloudflare-pages
+  # Deployed to Cloudflare Pages by the canonical pipeline (ci.yml); the
+  # trait records how the site ships and exempts no rules.
+
+# TEST-001/002/003/004 covered by static-site type scoping.
+# XSTACK-001 covered by static-site type scoping (no server-side logic).
+# XSTACK-003 (pnpm) covered by static-site type scoping (npm permitted for static sites).
+# CD-002/009/010 covered by static-site type scoping (no server runtime).
+# The page calls no API, so it has no contract suite.

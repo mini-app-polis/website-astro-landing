@@ -1,0 +1,179 @@
+/* One type pairing for the whole page: Instrument Serif for the name and
+   the card titles, IBM Plex Mono for everything else. The two accents are
+   the only things borrowed from the sites the cards open. */
+:root {
+  --ground: #0b0c0f;
+  --ink: #f8fafc;
+  --text: #e2e8f0;
+  --muted: #a1a1b0;
+  --quiet: #8b8b99;
+  --rest: #52525e;
+  --software: #ffb020;
+  --wcs: #34d399;
+  --serif: "Instrument Serif", ui-serif, Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font-family: var(--mono);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.page {
+  min-height: 100vh;
+  padding: 48px clamp(24px, 6vw, 96px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 48px;
+}
+
+/* The eight-count: 1 and 5 carry the two sites' colours. */
+.count {
+  display: flex;
+  gap: clamp(10px, 2.2vw, 28px);
+  align-items: flex-end;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.beat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.beat::before {
+  content: "";
+  width: 2px;
+  height: 20px;
+  background: var(--rest);
+}
+.beat.half::before {
+  height: 28px;
+}
+.beat.software::before {
+  height: 36px;
+  background: var(--software);
+}
+.beat.wcs::before {
+  height: 36px;
+  background: var(--wcs);
+}
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+}
+.intro h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(64px, 9vw, 120px);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.intro p {
+  margin: 0;
+  max-width: 520px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.destinations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
+  width: 100%;
+  max-width: 880px;
+}
+
+.card {
+  --accent: var(--software);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 16px;
+  background: #0f121a;
+  transition:
+    border-color 200ms ease,
+    background 200ms ease;
+}
+.card.wcs {
+  --accent: var(--wcs);
+  background: #111115;
+}
+.card:hover {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: #14161d;
+}
+.card .label {
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.card .title {
+  font-family: var(--serif);
+  font-size: 38px;
+  line-height: 1;
+  color: var(--ink);
+}
+.card .description {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #94a3b8;
+}
+.card .go {
+  font-size: 13px;
+  color: var(--accent);
+  transition: transform 200ms ease;
+}
+.card:hover .go {
+  transform: translateX(6px);
+}
+
+.github {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .card .go {
+    transition: none;
+  }
+}

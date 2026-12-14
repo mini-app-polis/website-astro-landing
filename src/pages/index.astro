@@ -1,0 +1,45 @@
+---
+import Base from "../layouts/Base.astro";
+import { destinations, displayHost, githubUrl } from "../data/destinations";
+
+// The eight-count across the top: the two counts the cards land on carry
+// their site's colour, the "&" counts stand a little taller.
+const beats = [
+  { label: "1", kind: "software" },
+  { label: "2", kind: "" },
+  { label: "3&", kind: "half" },
+  { label: "4", kind: "" },
+  { label: "5", kind: "wcs" },
+  { label: "6", kind: "" },
+  { label: "7&", kind: "half" },
+  { label: "8", kind: "" },
+];
+---
+
+<Base>
+  <main class="page">
+    <div class="count" aria-hidden="true">
+      {beats.map((beat) => <span class:list={["beat", beat.kind]}>{beat.label}</span>)}
+    </div>
+
+    <div class="intro">
+      <h1>Kaiano <em>Levine</em></h1>
+      <p>Builds systems that keep time. Teaches people to keep it on the floor.</p>
+    </div>
+
+    <nav class="destinations" aria-label="Destinations">
+      {
+        destinations.map((d) => (
+          <a class:list={["card", d.accent]} href={d.href}>
+            <span class="label">On the {d.count}</span>
+            <span class="title">{d.title}</span>
+            <span class="description">{d.description}</span>
+            <span class="go">{displayHost(d.href)} →</span>
+          </a>
+        ))
+      }
+    </nav>
+
+    <a class="github" href={githubUrl}>github.com/kaianolevine</a>
+  </main>
+</Base>
