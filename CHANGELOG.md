@@ -1,6 +1,5 @@
 # Changelog
 
-Written by semantic-release on each release.
 # 1.0.0 (2026-12-14)
 
 
