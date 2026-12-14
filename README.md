@@ -21,6 +21,9 @@ npm run preview    # preview the production build
 Requires Node 22.18+ (`.nvmrc` pins 22; the tests rely on Node's built-in
 type stripping).
 
+No environment file is needed: `.env.example` lists the names the site reads,
+which today are none.
+
 ## Tests
 
 ```bash
