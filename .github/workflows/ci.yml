@@ -1,0 +1,73 @@
+name: CI
+
+# The canonical pipeline, from mini-app-polis/.github at its current major
+# (that repository's README, "The canonical pipeline"), with this
+# repository's inputs: astro-site, built in the pipeline and uploaded to
+# Cloudflare Pages. Every stage is a job of this one run, so the run's graph
+# shows every stage of a commit with its result.
+#
+# On dev a commit is built and deployed to the dev site; on main it is
+# released and deployed to production behind the `production` environment.
+# A pull request runs the stages up to build and deploys nothing. Pages
+# itself builds nothing on a push (its Git builds are off in
+# mini-app-polis/infra).
+#
+# The page reads no build-time values and calls no API, so there is no
+# site-build-env and no contract suite. After the pipeline, in the same
+# run: smoke, the end-to-end suite against the site just deployed.
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # The pipeline's stages ask for these, and GitHub checks a reusable
+  # workflow's permissions before any job's `if`; each stage is granted
+  # only its own.
+  pipeline:
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
+      packages: write
+      statuses: write
+    uses: mini-app-polis/.github/.github/workflows/pipeline.yml@v3
+    with:
+      profile: astro-site
+      unit-script: test:unit
+      pages-project: website-astro-landing
+      cloudflare-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      # The pages.dev addresses of production and of the dev branch, synced
+      # from mini-app-polis/infra (doppler/github.tf).
+      url: ${{ vars.SITE_URL_PRODUCTION }}
+      url-development: ${{ vars.SITE_URL_DEVELOPMENT }}
+    # The promote App's credentials for the release, the evaluation key, the
+    # errors channel's webhook and CLOUDFLARE_PAGES_API_TOKEN, which the
+    # pipeline passes to its stages.
+    secrets: inherit
+
+  # The pipeline's verify stage checks that the site answers and serves this
+  # commit's upload; this checks what is inside it (CD-032): the end-to-end
+  # suite (tests/e2e) against the environment just deployed — the heading,
+  # exactly the three links, the canonical URL, favicon and robots.txt.
+  # Read-only, so it runs against production too. No dependencies: Node's
+  # built-in test runner, so there is no install step.
+  smoke:
+    needs: pipeline
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      SITE_URL: ${{ github.ref == 'refs/heads/main' && vars.SITE_URL_PRODUCTION || vars.SITE_URL_DEVELOPMENT }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm run test:e2e
