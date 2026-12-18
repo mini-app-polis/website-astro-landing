@@ -70,7 +70,7 @@ for (const [path, canonical] of [
     assert.equal(page.status, 200);
     assert.match(page.type, /text\/html/);
     assert.match(page.body, /<meta name="robots" content="noindex, nofollow"/);
-    assert.match(page.body, new RegExp(`<link rel="canonical" href="${canonical.replace(/\./g, "\\.")}"`));
+    assert.ok(page.body.includes(`<link rel="canonical" href="${canonical}"`), `${path} canonical is not ${canonical}`);
     assert.deepEqual(hrefs(page.body), []);
   });
 }
