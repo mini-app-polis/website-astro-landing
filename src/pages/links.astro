@@ -5,7 +5,8 @@ const apiBase = import.meta.env.PUBLIC_API_URL ?? "";
 ---
 
 <!--
-  A links page: the configured list of links, one button each. Unlisted
+  A links page: the configured list of links, one button each, grouped under
+  their headings (WCS, Software, Other…) in the order the groups first appear. Unlisted
   (noindex, linked from nowhere) and served at links.kaianolevine.com. The
   list is read from the API in the browser (GET /v1/pages/links), so changing
   it needs no rebuild.
@@ -25,7 +26,7 @@ const apiBase = import.meta.env.PUBLIC_API_URL ?? "";
 </Bare>
 
 <script>
-  import { fetchPage, paragraphs } from "../lib/pages";
+  import { fetchPage, groupLinks, paragraphs } from "../lib/pages";
 
   const list = document.getElementById("links");
   const status = document.getElementById("linksStatus");
@@ -46,16 +47,32 @@ const apiBase = import.meta.env.PUBLIC_API_URL ?? "";
         }),
       );
       list.replaceChildren(
-        ...page.links.map((link) => {
-          const item = document.createElement("li");
-          const a = document.createElement("a");
-          a.href = link.url;
-          a.textContent = link.label;
-          a.rel = "noopener";
-          a.className =
-            "block rounded-xl border border-white/10 bg-white/[0.03] px-5 py-4 text-center text-sm font-medium text-slate-100 transition-colors hover:border-accent hover:text-accent";
-          item.append(a);
-          return item;
+        ...groupLinks(page.links).map((group) => {
+          const section = document.createElement("li");
+          section.className = "space-y-3";
+          if (group.group) {
+            const heading = document.createElement("h2");
+            heading.textContent = group.group;
+            heading.className = "pt-4 text-center font-mono text-xs uppercase tracking-widest text-slate-500";
+            section.append(heading);
+          }
+          const items = document.createElement("ul");
+          items.className = "space-y-3";
+          items.append(
+            ...group.links.map((link) => {
+              const item = document.createElement("li");
+              const a = document.createElement("a");
+              a.href = link.url;
+              a.textContent = link.label;
+              a.rel = "noopener";
+              a.className =
+                "block rounded-xl border border-white/10 bg-white/[0.03] px-5 py-4 text-center text-sm font-medium text-slate-100 transition-colors hover:border-accent hover:text-accent";
+              item.append(a);
+              return item;
+            }),
+          );
+          section.append(items);
+          return section;
         }),
       );
     });

@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchPage, pageUrl, paragraphs } from "../../src/lib/pages.ts";
+import { fetchPage, groupLinks, pageUrl, paragraphs } from "../../src/lib/pages.ts";
 
 const respond = (status, body) => async () =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -62,4 +62,47 @@ test("missing fields read as empty", async () => {
 test("text splits into paragraphs on blank lines", () => {
   assert.deepEqual(paragraphs("One\nstill one\n\n  Two  \n\n\n"), ["One\nstill one", "Two"]);
   assert.deepEqual(paragraphs(""), []);
+});
+
+test("a link keeps its group, trimmed; an empty group is none", async () => {
+  const got = await fetchPage(
+    "https://api.example.com",
+    "links",
+    respond(200, {
+      data: {
+        page: "links",
+        text: "",
+        links: [
+          { label: "A", url: "https://a.example", group: " WCS " },
+          { label: "B", url: "https://b.example", group: "" },
+          { label: "C", url: "https://c.example", group: 7 },
+        ],
+      },
+    }),
+  );
+  assert.deepEqual(got.links, [
+    { label: "A", url: "https://a.example", group: "WCS" },
+    { label: "B", url: "https://b.example" },
+    { label: "C", url: "https://c.example" },
+  ]);
+});
+
+test("links group by heading in the order the groups first appear, ungrouped first", () => {
+  const links = [
+    { label: "Lessons", url: "https://1.example", group: "WCS" },
+    { label: "Code", url: "https://2.example", group: "Software" },
+    { label: "Loose", url: "https://3.example" },
+    { label: "Events", url: "https://4.example", group: "WCS" },
+    { label: "Misc", url: "https://5.example", group: "Other" },
+  ];
+  assert.deepEqual(
+    groupLinks(links).map((g) => [g.group, g.links.map((l) => l.label)]),
+    [
+      [null, ["Loose"]],
+      ["WCS", ["Lessons", "Events"]],
+      ["Software", ["Code"]],
+      ["Other", ["Misc"]],
+    ],
+  );
+  assert.deepEqual(groupLinks([]), []);
 });

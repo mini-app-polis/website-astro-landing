@@ -2,10 +2,17 @@
 // (GET /v1/pages/{page}): its text and its ordered links. The owner changes it
 // in the API, so the page changes with no rebuild or redeploy.
 
-/** One link a page lists. */
+/** One link a page lists, under its group's heading when it has one. */
 export interface PageLink {
   label: string;
   url: string;
+  group?: string;
+}
+
+/** Links under one heading; `group` is null for links with none. */
+export interface LinkGroup {
+  group: string | null;
+  links: PageLink[];
 }
 
 /** A page's content as the API answers it. */
@@ -46,7 +53,7 @@ export async function fetchPage(
   return {
     page: typeof data.page === "string" ? data.page : page,
     text: typeof data.text === "string" ? data.text : "",
-    links: Array.isArray(data.links) ? data.links.filter(isLink) : [],
+    links: Array.isArray(data.links) ? data.links.filter(isLink).map(cleanLink) : [],
   };
 }
 
@@ -59,6 +66,32 @@ function isLink(value: unknown): value is PageLink {
     typeof link.url === "string" &&
     /^https:\/\/\S+$/.test(link.url)
   );
+}
+
+function cleanLink(link: PageLink): PageLink {
+  const group = typeof link.group === "string" ? link.group.trim() : "";
+  return group ? { label: link.label, url: link.url, group } : { label: link.label, url: link.url };
+}
+
+/**
+ * Links by heading, each group where its first link stands and its links in
+ * their order. Links without a group come first, under no heading.
+ */
+export function groupLinks(links: PageLink[]): LinkGroup[] {
+  const groups: LinkGroup[] = [];
+  const byName = new Map<string | null, LinkGroup>();
+  for (const link of links) {
+    const name = link.group ?? null;
+    let group = byName.get(name);
+    if (!group) {
+      group = { group: name, links: [] };
+      byName.set(name, group);
+      if (name === null) groups.unshift(group);
+      else groups.push(group);
+    }
+    group.links.push(link);
+  }
+  return groups;
 }
 
 /** The text's paragraphs: split on blank lines, trimmed, empty ones dropped. */

@@ -10,7 +10,7 @@ The same site serves two unlisted pages, each at its own address:
 - `/libby` at [libby.kaianolevine.com](https://libby.kaianolevine.com): Libby's
   page — her name, her text and her booking, and nothing else.
 - `/links` at [links.kaianolevine.com](https://links.kaianolevine.com): a list
-  of links.
+  of links, grouped under headings when a link names its `group`.
 
 Both carry noindex and are linked from nowhere. They read their content from
 api-kaianolevine-com in the browser (`GET /v1/pages/{page}`), so changing it

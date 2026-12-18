@@ -40,3 +40,19 @@ test("an API that fails says the links are unavailable", async () => {
   await page.getByText("Links are not available right now.").waitFor();
   await page.close();
 });
+
+test("links are grouped under their headings", async () => {
+  const grouped = [
+    { label: "Lessons", url: "https://lessons.example", group: "WCS" },
+    { label: "Code", url: "https://code.example", group: "Software" },
+    { label: "Events", url: "https://events.example", group: "WCS" },
+    { label: "Misc", url: "https://misc.example", group: "Other" },
+  ];
+  const { page } = await site.open("/links/", () => [200, { data: { page: "links", text: "", links: grouped } }]);
+  await page.getByRole("heading", { name: "WCS" }).waitFor();
+  const headings = await page.getByRole("heading", { level: 2 }).allTextContents();
+  assert.deepEqual(headings, ["WCS", "Software", "Other"]);
+  const order = await page.getByRole("link").allTextContents();
+  assert.deepEqual(order, ["Lessons", "Events", "Code", "Misc"]);
+  await page.close();
+});
