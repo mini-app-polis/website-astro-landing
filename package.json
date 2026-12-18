@@ -1,6 +1,6 @@
 {
   "name": "website-astro-landing",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "The kaianolevine.com landing page, plus two unlisted pages (/libby, /links) that read their content from the API.",
   "type": "module",
   "private": true,
