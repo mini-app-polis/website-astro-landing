@@ -1,0 +1,63 @@
+---
+import Bare from "../layouts/Bare.astro";
+
+const apiBase = import.meta.env.PUBLIC_API_URL ?? "";
+---
+
+<!--
+  A links page: the configured list of links, one button each. Unlisted
+  (noindex, linked from nowhere) and served at links.kaianolevine.com. The
+  list is read from the API in the browser (GET /v1/pages/links), so changing
+  it needs no rebuild.
+-->
+<Bare title="Links" canonical="https://links.kaianolevine.com/">
+  <main class="mx-auto max-w-md px-6 py-16">
+    <div id="linksText" class="mb-8 space-y-2 text-center text-sm text-slate-300"></div>
+    <ul
+      id="links"
+      data-api-base={apiBase}
+      data-page="links"
+      class="space-y-3"
+      aria-label="Links"
+    ></ul>
+    <p id="linksStatus" class="text-center text-sm text-slate-500" role="status">Loading…</p>
+  </main>
+</Bare>
+
+<script>
+  import { fetchPage, paragraphs } from "../lib/pages";
+
+  const list = document.getElementById("links");
+  const status = document.getElementById("linksStatus");
+  const textEl = document.getElementById("linksText");
+  if (list && status && textEl) {
+    fetchPage(list.dataset.apiBase ?? "", list.dataset.page ?? "").then((page) => {
+      if (!page) {
+        status.textContent = "Links are not available right now.";
+        return;
+      }
+      status.textContent = page.links.length === 0 ? "No links yet." : "";
+      status.classList.toggle("hidden", page.links.length > 0);
+      textEl.replaceChildren(
+        ...paragraphs(page.text).map((line) => {
+          const p = document.createElement("p");
+          p.textContent = line;
+          return p;
+        }),
+      );
+      list.replaceChildren(
+        ...page.links.map((link) => {
+          const item = document.createElement("li");
+          const a = document.createElement("a");
+          a.href = link.url;
+          a.textContent = link.label;
+          a.rel = "noopener";
+          a.className =
+            "block rounded-xl border border-white/10 bg-white/[0.03] px-5 py-4 text-center text-sm font-medium text-slate-100 transition-colors hover:border-accent hover:text-accent";
+          item.append(a);
+          return item;
+        }),
+      );
+    });
+  }
+</script>

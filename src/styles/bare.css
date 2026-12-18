@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+/* The unlisted pages' own look (/libby, /links): Tailwind, scoped to the
+   pages that import it, so the landing page at / keeps its own stylesheet.
+   Nothing here is borrowed from the landing page or the owner's sites. */
+@theme {
+  --color-accent: #9cc5a1;
+  --color-canvas: #101412;
+
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --shadow-soft: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-canvas font-sans text-slate-100 antialiased;
+}
