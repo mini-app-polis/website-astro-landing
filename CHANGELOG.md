@@ -1,5 +1,12 @@
 # Changelog
 
+# [1.1.0](https://github.com/mini-app-polis/website-astro-landing/compare/v1.0.1...v1.1.0) (2026-12-18)
+
+
+### Features
+
+* **pages:** add unlisted /libby and /links pages that read their content from the API ([a0f5839](https://github.com/mini-app-polis/website-astro-landing/commit/a0f58398c0972ee39cae79837b6d4a91aa9e56d9))
+
 ## [1.0.1](https://github.com/mini-app-polis/website-astro-landing/compare/v1.0.0...v1.0.1) (2026-12-14)
 
 
