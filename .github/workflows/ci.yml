@@ -12,9 +12,11 @@ name: CI
 # itself builds nothing on a push (its Git builds are off in
 # mini-app-polis/infra).
 #
-# The page reads no build-time values and calls no API, so there is no
-# site-build-env and no contract suite. After the pipeline, in the same
-# run: smoke, the end-to-end suite against the site just deployed.
+# The unlisted pages (/libby, /links) call api-kaianolevine-com in the
+# browser, so the build bakes in its address and the Turnstile site key
+# (site-build-env). After the pipeline, in the same run: smoke, the
+# end-to-end suite against the site just deployed; browser, the pages driven
+# in Chrome against a stub API; and on dev, contract, below.
 on:
   push:
     branches: [main, dev]
@@ -45,6 +47,12 @@ jobs:
       # from mini-app-polis/infra (doppler/github.tf).
       url: ${{ vars.SITE_URL_PRODUCTION }}
       url-development: ${{ vars.SITE_URL_DEVELOPMENT }}
+      site-build-env: |
+        PUBLIC_API_URL=${{ vars.PUBLIC_API_URL_PRODUCTION }}
+        PUBLIC_TURNSTILE_SITE_KEY=${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
+      site-build-env-development: |
+        PUBLIC_API_URL=${{ vars.PUBLIC_API_URL_DEVELOPMENT }}
+        PUBLIC_TURNSTILE_SITE_KEY=${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
     # The promote App's credentials for the release, the evaluation key, the
     # errors channel's webhook and CLOUDFLARE_PAGES_API_TOKEN, which the
     # pipeline passes to its stages.
@@ -53,7 +61,8 @@ jobs:
   # The pipeline's verify stage checks that the site answers and serves this
   # commit's upload; this checks what is inside it (CD-032): the end-to-end
   # suite (tests/e2e) against the environment just deployed — the heading,
-  # exactly the three links, the canonical URL, favicon and robots.txt.
+  # exactly the three links, the canonical URL, favicon and robots.txt, and
+  # the unlisted pages served noindex at their own canonical addresses.
   # Read-only, so it runs against production too. No dependencies: Node's
   # built-in test runner, so there is no install step.
   smoke:
@@ -71,3 +80,41 @@ jobs:
         with:
           node-version: "22"
       - run: npm run test:e2e
+
+  # The unlisted pages end to end (tests/browser): built against a stub API,
+  # then driven in Chrome with the API and Turnstile stubbed in the browser,
+  # so nothing is booked — /libby's text and a booking made from it, /links'
+  # list. On every push and pull request, after the pipeline.
+  browser:
+    needs: pipeline
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run test:browser
+
+  # On dev, the live contract suite (tests/contract): what the unlisted pages
+  # send and read, checked against the development API (TEST-016). Read-only,
+  # so it needs no key. Not on the promotion pull request: its head is the dev
+  # commit checked here (CD-035).
+  contract:
+    needs: pipeline
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      CONTRACT_API_URL: ${{ vars.CONTRACT_API_URL || 'https://dev-api.kaianolevine.com' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm run test:contract

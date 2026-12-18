@@ -1,7 +1,7 @@
 {
   "name": "website-astro-landing",
   "version": "1.0.0",
-  "description": "The kaianolevine.com landing page: one page pointing to the software and West Coast Swing sites.",
+  "description": "The kaianolevine.com landing page, plus two unlisted pages (/libby, /links) that read their content from the API.",
   "type": "module",
   "private": true,
   "scripts": {
@@ -11,16 +11,21 @@
     "check": "astro check",
     "typecheck": "astro check",
     "test:unit": "node --test \"tests/unit/*.test.mjs\"",
-    "test:e2e": "node --test \"tests/e2e/*.test.mjs\""
+    "test:contract": "node --test \"tests/contract/*.test.mjs\"",
+    "test:e2e": "node --test \"tests/e2e/*.test.mjs\"",
+    "test:browser": "PUBLIC_API_URL=https://api.e2e.test PUBLIC_TURNSTILE_SITE_KEY=e2e-site-key astro build && node --test --test-concurrency=1 \"tests/browser/*.test.mjs\""
   },
   "repository": "https://github.com/mini-app-polis/website-astro-landing.git",
   "homepage": "https://kaianolevine.com",
   "license": "ISC",
   "dependencies": {
-    "astro": "7.4.14"
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "7.4.14",
+    "tailwindcss": "^4.1.18"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
+    "playwright-core": "1.66.0",
     "typescript": "^6.0.3"
   },
   "overrides": {

@@ -20,7 +20,7 @@ async function load(path) {
     const res = await fetch(origin() + path, { redirect: "follow" });
     return { status: res.status, type: res.headers.get("content-type") ?? "", body: await res.text() };
   }
-  const file = path === "/" ? "index.html" : path.replace(/^\//, "");
+  const file = path.endsWith("/") ? `${path.replace(/^\//, "")}index.html` : path.replace(/^\//, "");
   const body = await readFile(new URL(`../../dist/${file}`, import.meta.url), "utf8");
   const type = file.endsWith(".html") ? "text/html" : file.endsWith(".svg") ? "image/svg+xml" : "text/plain";
   return { status: 200, type, body };
@@ -59,4 +59,23 @@ test("the favicon and robots.txt are served", async () => {
   const robots = await load("/robots.txt");
   assert.equal(robots.status, 200);
   assert.match(robots.body, /User-agent: \*/);
+});
+
+for (const [path, canonical] of [
+  ["/libby/", "https://libby.kaianolevine.com/"],
+  ["/links/", "https://links.kaianolevine.com/"],
+]) {
+  test(`${path} is served unlisted, at its own canonical address`, async () => {
+    const page = await load(path);
+    assert.equal(page.status, 200);
+    assert.match(page.type, /text\/html/);
+    assert.match(page.body, /<meta name="robots" content="noindex, nofollow"/);
+    assert.match(page.body, new RegExp(`<link rel="canonical" href="${canonical.replace(/\./g, "\\.")}"`));
+    assert.deepEqual(hrefs(page.body), []);
+  });
+}
+
+test("the home page does not link to the unlisted pages", async () => {
+  const links = hrefs((await load("/")).body);
+  assert.equal(links.some((l) => /libby|links\./.test(l)), false);
 });
