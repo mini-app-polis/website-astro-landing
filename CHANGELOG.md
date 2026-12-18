@@ -1,5 +1,12 @@
 # Changelog
 
+# [1.2.0](https://github.com/mini-app-polis/website-astro-landing/compare/v1.1.0...v1.2.0) (2026-12-18)
+
+
+### Features
+
+* **links:** group the links under their headings ([bdfca70](https://github.com/mini-app-polis/website-astro-landing/commit/bdfca70619ae82806ba1aa1e1184e7fd81a47a28))
+
 # [1.1.0](https://github.com/mini-app-polis/website-astro-landing/compare/v1.0.1...v1.1.0) (2026-12-18)
 
 
