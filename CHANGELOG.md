@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/mini-app-polis/website-astro-landing/compare/v1.2.0...v1.2.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **deps:** bump astro from 7.4.14 to 7.5.1 in the minor-and-patch group ([c0829aa](https://github.com/mini-app-polis/website-astro-landing/commit/c0829aaa49468d657bc3d8ef4c5c64eb196c9ea0))
+
 # [1.2.0](https://github.com/mini-app-polis/website-astro-landing/compare/v1.1.0...v1.2.0) (2026-12-18)
 
 
