@@ -3,16 +3,26 @@
 // visitor's chosen time zone and laid out as a month calendar, and booking one. YouCanBookMe is the engine underneath; the visitor never
 // leaves the site.
 //
-// A copy of the WCS site's booking library, trimmed to what a free booking
-// type needs: no price options, payment or address. The two copies are kept
-// in step by hand. This one also offers a type's lengths: when the type's
-// YouCanBookMe page lets the booker choose how long the meeting is, the API
-// lists the lengths and which are open at each time, and the booking carries
-// the length chosen.
+// A copy of the WCS site's booking library, without the address a lesson
+// elsewhere needs. The two copies are kept in step by hand. This one also
+// offers lengths: when the type's YouCanBookMe page lets the booker choose how
+// long the meeting is, the API lists the lengths and which are open at each
+// time, and the booking carries the length chosen; and several types, one per
+// length, can be offered as one (asLengths), the booking then going to the
+// type of the length chosen. A type's price options are chosen from, and a
+// paid one is held on the card (startPayment) until the booking is made.
 
 /** One length a type can be booked at. */
 export interface Length {
   minutes: number;
+}
+
+/** A price a visitor can choose (amount in cents). */
+export interface PriceOption {
+  id: string;
+  label: string;
+  amount: number;
+  currency: string;
 }
 
 /** What the availability route says of a booking type. */
@@ -25,6 +35,9 @@ export interface BookingType {
   time_zone: string;
   /** The lengths to choose from, the default first; none for one length. */
   lengths?: Length[];
+  refund_notice_hours?: number;
+  late_refund_percent?: number;
+  prices?: PriceOption[];
 }
 
 export interface Slot {
@@ -160,6 +173,54 @@ export function defaultLength(availability: Availability, open: number[]): numbe
   return preferred !== undefined && open.includes(preferred) ? preferred : open[0];
 }
 
+/** Several types, one per length, as one type with lengths: every start
+ * any of them has, in order, each with the minutes open then, shortest
+ * first. The first type stands for them all (its person and time zone); its
+ * length is the default. */
+export function asLengths(list: Availability[]): Availability {
+  const open = new Map<string, { slot: Slot; minutes: number[] }>();
+  for (const availability of list) {
+    for (const slot of availability.slots) {
+      const at = open.get(slot.starts_at) ?? { slot, minutes: [] };
+      at.minutes.push(availability.type.duration_minutes);
+      open.set(slot.starts_at, at);
+    }
+  }
+  const slots = [...open.values()]
+    .sort((a, b) => Date.parse(a.slot.starts_at) - Date.parse(b.slot.starts_at))
+    .map(({ slot, minutes }) => ({ ...slot, lengths: minutes.sort((a, b) => a - b) }));
+  const [first] = list;
+  return {
+    type: { ...first.type, lengths: list.map((a) => ({ minutes: a.type.duration_minutes })) },
+    slots,
+  };
+}
+
+/** The option chosen first: the type's first, or none when it has no
+ * options (it books free). */
+export function defaultOption(type: BookingType): PriceOption | undefined {
+  return (type.prices ?? [])[0];
+}
+
+/** An amount in the currency's smallest unit, as the visitor reads it. */
+export function formatAmount(amount: number, currency: string, locale = "en-US"): string {
+  if (amount === 0) return "Free";
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: currency.toUpperCase(),
+    minimumFractionDigits: amount % 100 === 0 ? 0 : 2,
+  }).format(amount / 100);
+}
+
+/** The cancellation policy in a sentence, or null when the type states none. */
+export function policyText(type: BookingType): string | null {
+  const hours = type.refund_notice_hours;
+  if (hours === undefined) return null;
+  const late = type.late_refund_percent ?? 0;
+  const lateText = late === 0 ? "no refund" : `a ${late}% refund`;
+  return `Cancel at least ${hours} hours ahead for a full refund; with less notice, ${lateText}.`;
+}
+
 /** A length as the visitor reads it: "29 minutes". */
 export function lengthLabel(minutes: number): string {
   return `${minutes} minutes`;
@@ -173,13 +234,16 @@ export function lengthsText(type: BookingType): string {
   return `${all.slice(0, -1).join(", ")} or ${all[all.length - 1]} minutes`;
 }
 
-/** The booking request's body; the length only when one was chosen. */
+/** The booking request's body; the length, the option and the payment only
+ * when there are some. */
 export function bookingBody(input: {
   startsAt: string;
   name: string;
   email: string;
   turnstileToken: string;
   minutes?: number;
+  optionId?: string;
+  paymentIntentId?: string;
 }): Record<string, string | number> {
   const body: Record<string, string | number> = {
     starts_at: input.startsAt,
@@ -188,6 +252,8 @@ export function bookingBody(input: {
     turnstile_token: input.turnstileToken,
   };
   if (input.minutes !== undefined) body.minutes = input.minutes;
+  if (input.optionId) body.option_id = input.optionId;
+  if (input.paymentIntentId) body.payment_intent_id = input.paymentIntentId;
   return body;
 }
 
@@ -198,6 +264,9 @@ export function bookingError(status: number, code?: string): string {
   }
   if (code === "challenge_failed") return "The spam check did not pass. Try again.";
   if (code === "invalid_length") return "That length is not offered. Pick another one.";
+  if (status === 402 || code === "payment_not_authorized") {
+    return "The card was not approved for this booking. Check it and try again.";
+  }
   if (status === 422) return "Check your name, email and the time chosen, then try again.";
   return "The booking could not be made just now. Try again in a moment, or use the contact page.";
 }
@@ -256,4 +325,48 @@ export async function book(
   if (!res.ok) return { ok: false, status: res.status, message: bookingError(res.status, apiError(json)) };
   const data = json.data;
   return { ok: true, bookingId: data.booking_id, startsAt: data.starts_at, endsAt: data.ends_at };
+}
+
+export type PaymentResult =
+  | {
+      ok: true;
+      paymentIntentId: string;
+      clientSecret: string;
+      publishableKey: string;
+      amount: number;
+      currency: string;
+    }
+  | { ok: false; message: string };
+
+/** Open a card payment for a paid option: the card is held, not charged,
+ * until the booking is made. Never throws: it says why instead. */
+export async function startPayment(
+  apiBase: string,
+  typeId: string,
+  optionId: string,
+  startsAt: string,
+  fetcher: typeof fetch = fetch,
+): Promise<PaymentResult> {
+  const base = apiBase.replace(/\/$/, "");
+  const failed = { ok: false as const, message: "Card payment could not be started just now. Try again in a moment." };
+  let res: Response;
+  try {
+    res = await fetcher(`${base}/v1/booking/types/${encodeURIComponent(typeId)}/payments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ option_id: optionId, starts_at: startsAt }),
+    });
+  } catch {
+    return failed;
+  }
+  if (!res.ok) return failed;
+  const data = (await res.json()).data;
+  return {
+    ok: true,
+    paymentIntentId: data.payment_intent_id,
+    clientSecret: data.client_secret,
+    publishableKey: data.publishable_key,
+    amount: data.amount,
+    currency: data.currency,
+  };
 }

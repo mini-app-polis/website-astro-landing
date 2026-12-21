@@ -4,8 +4,10 @@ import Bare from "../layouts/Bare.astro";
 const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? "";
 const apiBase = import.meta.env.PUBLIC_API_URL ?? "";
 
-// The booking type her sessions are booked as (the API's booking types).
-const typeId = "libby-massage";
+// The booking types her sessions are booked as (the API's booking types), one
+// per length, offered as one booking: the visitor picks the length after the
+// time.
+const typeIds = ["libby-convention-20", "libby-convention-40", "libby-convention-60"];
 ---
 
 <!--
@@ -42,14 +44,16 @@ const typeId = "libby-massage";
     chosen to start, and that day's times beside it) in the visitor's own time
     zone, which they can change; then, when the meeting can be booked at more
     than one length, the lengths open at the time chosen; then a short form
-    with its own spam check, booked through the API. Closing the
+    with the length's price options and its own spam check, booked through
+    the API. A paid option holds the card first (Stripe's card field; the
+    card goes to Stripe only) and the booking captures it. Closing the
     dialog starts over; it stays open while a booking is being made.
   -->
   <dialog
     id="bookingDialog"
     aria-label="Book a session"
     data-api-base={apiBase}
-    data-type-id={typeId}
+    data-type-ids={JSON.stringify(typeIds)}
     data-site-key={turnstileSiteKey}
     class="m-auto max-h-[90vh] w-[min(40rem,calc(100%-2rem))] overflow-y-auto rounded-2xl border border-white/10 bg-slate-950 p-6 text-slate-100 backdrop:bg-black/70"
   >
@@ -114,6 +118,21 @@ const typeId = "libby-massage";
           required
           class="w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:border-white/25 focus:outline-none"
         />
+        <fieldset id="bookingRates" class="hidden space-y-2">
+          <legend class="mb-1 text-xs text-slate-400">Payment</legend>
+          <div id="bookingRateOptions" class="space-y-2"></div>
+        </fieldset>
+        <p id="bookingCashNote" class="hidden text-xs text-slate-500">Payment is at the start of the appointment.</p>
+        <div id="bookingCardArea" class="hidden space-y-2">
+          <div id="bookingCard"></div>
+          <button
+            id="bookingPay"
+            type="button"
+            class="inline-flex items-center gap-2 rounded-full bg-accent px-6 py-2.5 font-mono text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-50"
+          ></button>
+          <p id="bookingCardNote" class="hidden text-xs text-slate-500">Your card is charged only once the booking is confirmed.</p>
+        </div>
+        <p id="bookingPolicy" class="hidden text-xs text-slate-500"></p>
         <div id="bookingChallenge"></div>
         <button
           id="bookingSubmit"
@@ -140,10 +159,13 @@ const typeId = "libby-massage";
 
   <script>
     import {
+      asLengths,
       book,
       bookingBody,
       defaultLength,
+      defaultOption,
       fetchAvailability,
+      formatAmount,
       groupByDay,
       lengthLabel,
       lengthsText,
@@ -151,13 +173,17 @@ const typeId = "libby-massage";
       monthOf,
       monthWeeks,
       openLengths,
+      policyText,
       shiftMonth,
+      startPayment,
       timeZoneChoices,
       timeZoneLabel,
       visitorTimeZone,
       whenText,
       type Availability,
+      type BookingType,
       type Day,
+      type PriceOption,
     } from "../lib/booking";
 
     type Turnstile = {
@@ -165,11 +191,44 @@ const typeId = "libby-massage";
       remove: (id: string) => void;
       reset: (id: string) => void;
     };
+    type StripeElements = {
+      create: (kind: string, opts?: object) => { mount: (el: HTMLElement) => void; destroy: () => void };
+    };
+    type StripeApi = {
+      elements: (opts: object) => StripeElements;
+      confirmPayment: (opts: object) => Promise<{
+        error?: { message?: string };
+        paymentIntent?: { id: string; status: string };
+      }>;
+    };
+
+    const STRIPE_SRC = "https://js.stripe.com/v3/";
+
+    function loadStripe(): Promise<(key: string) => StripeApi> {
+      const ready = () => (window as unknown as { Stripe?: (key: string) => StripeApi }).Stripe;
+      const now = ready();
+      if (now) return Promise.resolve(now);
+      return new Promise((resolve, reject) => {
+        let script = document.querySelector<HTMLScriptElement>(`script[src="${STRIPE_SRC}"]`);
+        if (!script) {
+          script = document.createElement("script");
+          script.src = STRIPE_SRC;
+          script.async = true;
+          document.head.appendChild(script);
+        }
+        script.addEventListener("load", () => {
+          const api = ready();
+          if (api) resolve(api);
+          else reject(new Error("Stripe did not load"));
+        });
+        script.addEventListener("error", () => reject(new Error("Stripe did not load")));
+      });
+    }
 
     const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
     const dialog = $<HTMLDialogElement>("bookingDialog");
     const apiBase = dialog.dataset.apiBase ?? "";
-    const typeId = dialog.dataset.typeId ?? "";
+    const typeIds: string[] = JSON.parse(dialog.dataset.typeIds ?? "[]");
     const siteKey = dialog.dataset.siteKey ?? "";
     const statusEl = $("bookingStatus");
     const summary = $("bookingSummary");
@@ -182,15 +241,29 @@ const typeId = "libby-massage";
     const nameEl = $<HTMLInputElement>("bookingName");
     const emailEl = $<HTMLInputElement>("bookingEmail");
     const challengeEl = $("bookingChallenge");
+    const ratesEl = $("bookingRates");
+    const rateOptionsEl = $("bookingRateOptions");
+    const cashNoteEl = $("bookingCashNote");
+    const cardAreaEl = $("bookingCardArea");
+    const cardEl = $("bookingCard");
+    const payEl = $<HTMLButtonElement>("bookingPay");
+    const cardNoteEl = $("bookingCardNote");
+    const policyEl = $("bookingPolicy");
     const submitEl = $<HTMLButtonElement>("bookingSubmit");
     const closeEl = $<HTMLButtonElement>("closeBooking");
     const errorEl = $("bookingError");
     const doneEl = $("bookingDone");
 
     let availability: Availability | null = null;
+    // Each length's own booking type, by its minutes.
+    let typesByMinutes = new Map<number, BookingType>();
     let startsAt: string | null = null;
     // The length chosen at that time, for a meeting with lengths.
     let minutes: number | undefined;
+    // The price option chosen, and the card payment opened for it.
+    let option: PriceOption | undefined;
+    let stripe: { api: StripeApi; elements: StripeElements; destroy: () => void } | null = null;
+    let paymentId: string | null = null;
     // The visitor's pick of time zone, day and month shown; unset, their own
     // zone, the first open day and its month.
     let zone: string | null = null;
@@ -336,6 +409,84 @@ const typeId = "libby-massage";
       timesEl.append(layout);
     }
 
+    // The booking type the chosen length is booked as.
+    function chosenType(): BookingType | undefined {
+      return minutes !== undefined ? typesByMinutes.get(minutes) : availability?.type;
+    }
+
+    const paid = () => (option?.amount ?? 0) > 0;
+
+    // A card payment belongs to one time, one length and one option: a change
+    // drops it.
+    function dropPayment() {
+      stripe?.destroy();
+      stripe = null;
+      paymentId = null;
+      renderPayment();
+    }
+
+    function renderPayment() {
+      show(cashNoteEl, option !== undefined && !paid());
+      show(cardAreaEl, paid());
+      // These buttons lay out inline-flex, which the hidden class does not beat.
+      payEl.style.display = paid() && paymentId === null ? "" : "none";
+      show(cardNoteEl, paymentId !== null);
+      if (option && paid()) payEl.textContent = `Pay ${formatAmount(option.amount, option.currency)} by card →`;
+      submitEl.style.display = !paid() || paymentId !== null ? "" : "none";
+    }
+
+    function renderRates() {
+      rateOptionsEl.replaceChildren();
+      const type = chosenType();
+      const prices = type?.prices ?? [];
+      option = type ? defaultOption(type) : undefined;
+      show(ratesEl, prices.length > 0);
+      for (const p of prices) {
+        const label = el("label", "flex cursor-pointer items-center gap-3 text-sm text-slate-200");
+        const input = el("input");
+        input.type = "radio";
+        input.name = "rate";
+        input.value = p.id;
+        input.checked = p.id === option?.id;
+        input.addEventListener("change", () => {
+          option = p;
+          dropPayment();
+        });
+        label.append(input, el("span", "", p.label), el("span", "font-mono text-accent", formatAmount(p.amount, p.currency)));
+        rateOptionsEl.append(label);
+      }
+      const policy = type ? policyText(type) : null;
+      policyEl.textContent = policy ?? "";
+      show(policyEl, policy !== null);
+      dropPayment();
+    }
+
+    async function openCard() {
+      const type = chosenType();
+      if (!type || !startsAt || !option) return;
+      setBusy(true);
+      setError("");
+      const opened = await startPayment(apiBase, type.id, option.id, startsAt);
+      if (!opened.ok) {
+        setBusy(false);
+        setError(opened.message);
+        return;
+      }
+      try {
+        const factory = await loadStripe();
+        const api = factory(opened.publishableKey);
+        const elements = api.elements({ clientSecret: opened.clientSecret, appearance: { theme: "night" } });
+        const card = elements.create("payment");
+        card.mount(cardEl);
+        stripe = { api, elements, destroy: () => card.destroy() };
+        paymentId = opened.paymentIntentId;
+      } catch {
+        setError("The card form could not load. Refresh and try again.");
+      }
+      setBusy(false);
+      renderPayment();
+    }
+
     function renderLengths(at: string | null) {
       lengthOptionsEl.replaceChildren();
       const open = at && availability ? openLengths(availability, at) : [];
@@ -348,7 +499,10 @@ const typeId = "libby-massage";
         input.name = "length";
         input.value = String(m);
         input.checked = m === minutes;
-        input.addEventListener("change", () => (minutes = m));
+        input.addEventListener("change", () => {
+          minutes = m;
+          renderRates();
+        });
         label.append(input, el("span", "", lengthLabel(m)));
         lengthOptionsEl.append(label);
       }
@@ -357,6 +511,7 @@ const typeId = "libby-massage";
     function chooseTime(at: string | null) {
       startsAt = at;
       renderLengths(at);
+      renderRates();
       setError("");
       dropChallenge();
       show(timesEl, at === null);
@@ -385,14 +540,16 @@ const typeId = "libby-massage";
       show(summary, false);
       timesEl.replaceChildren();
       try {
-        availability = await fetchAvailability(apiBase, typeId);
+        const list = await Promise.all(typeIds.map((id) => fetchAvailability(apiBase, id)));
+        typesByMinutes = new Map(list.map((a) => [a.type.duration_minutes, a.type]));
+        availability = list.length > 1 ? asLengths(list) : list[0];
       } catch (e) {
         statusEl.textContent = "";
         setError(e instanceof Error ? e.message : String(e));
         return;
       }
       statusEl.textContent = "";
-      $("bookingTitle").textContent = availability.type.title;
+      $("bookingTitle").textContent = typeIds.length > 1 ? availability.type.title.split(":")[0] : availability.type.title;
       $("bookingMeta").textContent = `${lengthsText(availability.type)} with ${availability.type.person}`;
       show(summary, true);
       renderZones();
@@ -407,6 +564,10 @@ const typeId = "libby-massage";
       month = null;
       minutes = undefined;
       renderLengths(null);
+      option = undefined;
+      dropPayment();
+      show(ratesEl, false);
+      show(policyEl, false);
       zoneEl.disabled = false;
       setBusy(false);
       setError("");
@@ -431,6 +592,7 @@ const typeId = "libby-massage";
     });
     dialog.addEventListener("close", reset);
     $("changeTime").addEventListener("click", () => chooseTime(null));
+    payEl.addEventListener("click", () => void openCard());
     zoneEl.addEventListener("change", () => {
       zone = zoneEl.value;
       dayKey = null;
@@ -449,12 +611,42 @@ const typeId = "libby-massage";
         setError("Complete the spam check first.");
         return;
       }
+      const type = chosenType();
+      if (!type) return;
+      if (paid() && (!paymentId || !stripe)) {
+        setError("Enter your card first.");
+        return;
+      }
       setBusy(true);
       setError("");
+      if (paid() && stripe) {
+        // Stripe holds the card for the amount; the booking below captures it.
+        const confirmed = await stripe.api.confirmPayment({
+          elements: stripe.elements,
+          redirect: "if_required",
+          confirmParams: {
+            payment_method_data: { billing_details: { name: nameEl.value.trim(), email: emailEl.value.trim() } },
+          },
+        });
+        if (confirmed.error || confirmed.paymentIntent?.status !== "requires_capture") {
+          setBusy(false);
+          setError(confirmed.error?.message ?? "The card was not approved. Check it and try again.");
+          return;
+        }
+      }
+      // Each length is its own type, so a length chosen among types is not sent.
       const result = await book(
         apiBase,
-        typeId,
-        bookingBody({ startsAt, name: nameEl.value, email: emailEl.value, turnstileToken: token, minutes }),
+        type.id,
+        bookingBody({
+          startsAt,
+          name: nameEl.value,
+          email: emailEl.value,
+          turnstileToken: token,
+          minutes: typeIds.length > 1 ? undefined : minutes,
+          optionId: option?.id,
+          paymentIntentId: paid() ? (paymentId ?? undefined) : undefined,
+        }),
       );
       setBusy(false);
       if (result.ok) {
@@ -462,10 +654,13 @@ const typeId = "libby-massage";
         show(form, false);
         show(timesEl, false);
         show(summary, false);
+        // A type per length names its length; one type with lengths does not.
         $("bookingDoneTitle").textContent =
-          `Booked: ${availability.type.title}, ${whenText(result.startsAt, timeZone())}` +
-          (minutes !== undefined ? `, ${lengthLabel(minutes)}.` : ".");
-        $("bookingDoneNote").textContent = `A confirmation is on its way to ${emailEl.value.trim()}.`;
+          `Booked: ${type.title}, ${whenText(result.startsAt, timeZone())}` +
+          (minutes !== undefined && typeIds.length === 1 ? `, ${lengthLabel(minutes)}.` : ".");
+        $("bookingDoneNote").textContent =
+          (paid() && option ? `Your card was charged ${formatAmount(option.amount, option.currency)}. ` : "") +
+          `A confirmation is on its way to ${emailEl.value.trim()}.`;
         show(doneEl, true);
         return;
       }
@@ -474,6 +669,7 @@ const typeId = "libby-massage";
       token = "";
       const api = turnstile();
       if (widgetId && api) api.reset(widgetId);
+      if (paid()) dropPayment();
       if (result.status === 409) {
         chooseTime(null);
         setError(result.message);

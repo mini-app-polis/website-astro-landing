@@ -27,26 +27,33 @@ test("GET /v1/pages/{page} — a page with no content is a 404, which the page s
   expectError(await call(path), path, 404, "not_found");
 });
 
-test("GET /v1/booking/types/libby-massage/availability — /libby's open times, naming only her", async () => {
-  const path = "/v1/booking/types/libby-massage/availability";
-  const { type, slots } = expectData(await call(path), path);
-  expectShape(type, {
-    id: "string",
-    title: "string",
-    person: "string",
-    duration_minutes: "number",
-    time_zone: "string",
-  }, `${path}.type`);
-  assert.equal(type.person, "Libby Wooton");
-  assert.ok(Array.isArray(type.lengths), `${path} type.lengths is not a list`);
-  assert.ok(Array.isArray(slots), `${path} slots is not a list`);
-  slots.slice(0, 5).forEach((slot, i) =>
-    expectShape(slot, { starts_at: "string", ends_at: "string" }, `${path}.slots[${i}]`),
-  );
-});
+for (const id of ["libby-convention-20", "libby-convention-40", "libby-convention-60"]) {
+  test(`GET /v1/booking/types/${id}/availability — /libby's open times at one length, naming only her`, async () => {
+    const path = `/v1/booking/types/${id}/availability`;
+    const { type, slots } = expectData(await call(path), path);
+    expectShape(type, {
+      id: "string",
+      title: "string",
+      person: "string",
+      duration_minutes: "number",
+      time_zone: "string",
+      refund_notice_hours: "number",
+      late_refund_percent: "number",
+    }, `${path}.type`);
+    assert.equal(type.person, "Libby Wooton");
+    assert.ok(Array.isArray(type.prices) && type.prices.length > 0, `${path} type.prices is not a list of options`);
+    type.prices.forEach((p, i) =>
+      expectShape(p, { id: "string", label: "string", amount: "number", currency: "string" }, `${path}.type.prices[${i}]`),
+    );
+    assert.ok(Array.isArray(slots), `${path} slots is not a list`);
+    slots.slice(0, 5).forEach((slot, i) =>
+      expectShape(slot, { starts_at: "string", ends_at: "string" }, `${path}.slots[${i}]`),
+    );
+  });
+}
 
-test("POST /v1/booking/types/libby-massage/bookings without a Turnstile token is refused", async () => {
-  const path = "/v1/booking/types/libby-massage/bookings";
+test("POST /v1/booking/types/libby-convention-60/bookings without a Turnstile token is refused", async () => {
+  const path = "/v1/booking/types/libby-convention-60/bookings";
   const res = await call(path, {
     method: "POST",
     headers: { "content-type": "application/json" },

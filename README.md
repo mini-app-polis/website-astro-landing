@@ -15,8 +15,9 @@ The same site serves two unlisted pages, each at its own address:
 Both carry noindex and are linked from nowhere. They read their content from
 api-kaianolevine-com in the browser (`GET /v1/pages/{page}`), so changing it
 there needs no rebuild; /libby books through the same API
-(`/v1/booking/types/libby-massage/*`). `functions/_middleware.js` serves each
-page at its subdomain's root.
+(`/v1/booking/types/libby-convention-{20,40,60}/*`: her three lengths, offered
+as one booking, paid by card through Stripe or at the appointment).
+`functions/_middleware.js` serves each page at its subdomain's root.
 
 Built with [Astro](https://astro.build/) as a static site and deployed to
 Cloudflare Pages by the fleet's canonical pipeline.

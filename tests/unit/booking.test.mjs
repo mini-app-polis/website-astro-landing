@@ -5,11 +5,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  asLengths,
   book,
   bookingBody,
   bookingError,
   defaultLength,
+  defaultOption,
   fetchAvailability,
+  formatAmount,
   groupByDay,
   lengthLabel,
   lengthsText,
@@ -17,7 +20,9 @@ import {
   monthOf,
   monthWeeks,
   openLengths,
+  policyText,
   shiftMonth,
+  startPayment,
   timeZoneChoices,
   timeZoneLabel,
   visitorTimeZone,
@@ -196,4 +201,76 @@ test("the request carries the length only when one was chosen", () => {
   assert.equal(bookingBody({ ...base, minutes: 14 }).minutes, 14);
   assert.equal("minutes" in bookingBody(base), false);
   assert.match(bookingError(422, "invalid_length"), /length is not offered/);
+});
+
+function perLength(minutes, starts) {
+  return {
+    type: { ...TYPE, id: `massage-${minutes}`, title: `Massage: ${minutes} minutes`, duration_minutes: minutes },
+    slots: starts.map((at) => ({ starts_at: at, ends_at: at })),
+  };
+}
+
+test("types one per length are offered as one, each time with the lengths open then", () => {
+  const nine = "2027-01-08T15:00:00Z";
+  const eleven = "2027-01-08T17:00:00Z";
+  const one = asLengths([perLength(20, [eleven, nine]), perLength(40, [nine]), perLength(60, [nine, eleven])]);
+  assert.equal(one.type.id, "massage-20");
+  assert.deepEqual(one.type.lengths, [{ minutes: 20 }, { minutes: 40 }, { minutes: 60 }]);
+  assert.deepEqual(one.slots.map((s) => s.starts_at), [nine, eleven]);
+  assert.deepEqual(openLengths(one, nine), [20, 40, 60]);
+  assert.deepEqual(openLengths(one, eleven), [20, 60]);
+  assert.equal(defaultLength(one, [40, 60]), 40);
+  assert.equal(lengthsText(one.type), "20, 40 or 60 minutes");
+});
+
+test("prices read as money, the first option is chosen first, and a type with none books free", () => {
+  assert.equal(formatAmount(4300, "usd"), "$43");
+  assert.equal(formatAmount(4350, "usd"), "$43.50");
+  assert.equal(formatAmount(0, "usd"), "Free");
+  const prices = [
+    { id: "regular", label: "Pay now", amount: 4300, currency: "usd" },
+    { id: "cash", label: "Pay at the appointment", amount: 0, currency: "usd" },
+  ];
+  assert.equal(defaultOption({ ...TYPE, prices }).id, "regular");
+  assert.equal(defaultOption(TYPE), undefined);
+});
+
+test("the cancellation policy reads as a sentence, and a type with none states none", () => {
+  assert.equal(
+    policyText({ ...TYPE, refund_notice_hours: 24, late_refund_percent: 0 }),
+    "Cancel at least 24 hours ahead for a full refund; with less notice, no refund.",
+  );
+  assert.match(policyText({ ...TYPE, refund_notice_hours: 48, late_refund_percent: 50 }), /a 50% refund/);
+  assert.equal(policyText(TYPE), null);
+});
+
+test("the request carries the option and the payment only when there are some", () => {
+  const base = { startsAt: "2027-01-08T15:00:00Z", name: "Ann", email: "a@b.co", turnstileToken: "t" };
+  const paid = bookingBody({ ...base, optionId: "regular", paymentIntentId: "pi_1" });
+  assert.equal(paid.option_id, "regular");
+  assert.equal(paid.payment_intent_id, "pi_1");
+  assert.equal("option_id" in bookingBody(base), false);
+  assert.equal("payment_intent_id" in bookingBody({ ...base, optionId: "cash" }), false);
+  assert.match(bookingError(402, "payment_not_authorized"), /card was not approved/);
+});
+
+test("a card payment is opened on the type's route, and a failure says so", async () => {
+  let sent = null;
+  const opened = await startPayment("https://api.example.com/", "massage-40", "regular", "2027-01-08T15:00:00Z", async (url, init) => {
+    sent = { url, method: init.method, body: JSON.parse(init.body) };
+    return respond(200, {
+      data: { payment_intent_id: "pi_1", client_secret: "s", publishable_key: "pk", amount: 8600, currency: "usd" },
+    })();
+  });
+  assert.equal(sent.url, "https://api.example.com/v1/booking/types/massage-40/payments");
+  assert.equal(sent.method, "POST");
+  assert.deepEqual(sent.body, { option_id: "regular", starts_at: "2027-01-08T15:00:00Z" });
+  assert.deepEqual(opened, { ok: true, paymentIntentId: "pi_1", clientSecret: "s", publishableKey: "pk", amount: 8600, currency: "usd" });
+
+  const refused = await startPayment("https://api.example.com", "x", "regular", "t", respond(502, {}));
+  assert.deepEqual([refused.ok, /could not be started/.test(refused.message)], [false, true]);
+  const offline = await startPayment("https://api.example.com", "x", "regular", "t", async () => {
+    throw new TypeError("network");
+  });
+  assert.equal(offline.ok, false);
 });

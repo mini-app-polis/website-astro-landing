@@ -1,25 +1,42 @@
 // /libby end to end: her name and text from the API, and a booking made from
 // the page, as a visitor would — open times picked day first in their own
-// time zone, the form, the Turnstile token and the booking request. Also a
-// time taken meanwhile, an API that fails, and that the page shows nothing
-// but her.
+// time zone, the length open at that time (each length its own booking
+// type), the payment chosen, the form, the Turnstile token and the booking
+// request, paying at the appointment or by card. Also a time taken
+// meanwhile, an API that fails, and that the page shows nothing but her.
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { start } from "./harness.mjs";
 
-const TYPE = {
-  id: "libby-massage",
-  title: "Massage",
-  person: "Libby Wooton",
-  duration_minutes: 60,
-  time_zone: "America/Chicago",
-  lengths: [],
-};
-const SLOTS = [
-  { starts_at: "2027-01-08T15:00:00Z", ends_at: "2027-01-08T16:00:00Z", lengths: [] },
-  { starts_at: "2027-01-08T17:00:00Z", ends_at: "2027-01-08T18:00:00Z", lengths: [] },
-];
+const PRICES = { 20: 4300, 40: 8600, 60: 12800 };
+
+function type(minutes) {
+  return {
+    id: `libby-convention-${minutes}`,
+    title: `Sports massage: ${minutes} minutes`,
+    person: "Libby Wooton",
+    duration_minutes: minutes,
+    time_zone: "America/Chicago",
+    lengths: [],
+    refund_notice_hours: 24,
+    late_refund_percent: 0,
+    prices: [
+      { id: "regular", label: "Pay now", amount: PRICES[minutes], currency: "usd" },
+      { id: "cash", label: "Pay at the appointment", amount: 0, currency: "usd" },
+    ],
+  };
+}
+
+// 9:00 AM is open at every length; 11:00 AM only at 20 and 60 minutes.
+const NINE = "2027-01-08T15:00:00Z";
+const ELEVEN = "2027-01-08T17:00:00Z";
+function slots(minutes, open = [NINE, ELEVEN]) {
+  return open
+    .filter((at) => at === NINE || minutes !== 40)
+    .map((at) => ({ starts_at: at, ends_at: new Date(Date.parse(at) + minutes * 60000).toISOString(), lengths: [] }));
+}
+
 const PAGE = { page: "libby", text: "Massage in Saint Paul.\n\nBook below.", links: [] };
 
 let site;
@@ -30,16 +47,36 @@ after(async () => {
   await site?.close();
 });
 
-function api({ page = () => [200, { data: PAGE }], availability, book }) {
-  return (method, path) => {
+const minutesOf = (path) => Number(path.match(/libby-convention-(\d+)/)?.[1]);
+
+function api({
+  page = () => [200, { data: PAGE }],
+  availability = (m) => [200, { data: { type: type(m), slots: slots(m) } }],
+  book = (m, body) => [200, { data: { booking_id: "bk_1", type_id: type(m).id, starts_at: body.starts_at, ends_at: body.starts_at } }],
+  payment = (m) => [
+    200,
+    { data: { payment_intent_id: "pi_1", client_secret: "pi_1_secret", publishable_key: "pk_test_1", amount: PRICES[m], currency: "usd" } },
+  ],
+} = {}) {
+  return (method, path, body) => {
     if (path === "/v1/pages/libby") return page();
-    if (path.endsWith("/availability")) return availability();
-    return book();
+    if (path.endsWith("/availability")) return availability(minutesOf(path));
+    if (path.endsWith("/payments")) return payment(minutesOf(path), body);
+    return book(minutesOf(path), body);
   };
 }
 
+async function pickNine(page) {
+  await page.getByRole("button", { name: "Book a session" }).click();
+  await page.getByText("January 2027").waitFor();
+  await page.getByRole("button", { name: "9:00 AM" }).click();
+  await page.getByText("Fri, Jan 8 at 9:00 AM").waitFor();
+  await page.getByPlaceholder("Your name").fill("Ann Example");
+  await page.getByPlaceholder("Your email").fill("ann@example.com");
+}
+
 test("her name and text are shown, and nothing of anyone else", async () => {
-  const { page } = await site.open("/libby/", api({ availability: () => [200, { data: { type: TYPE, slots: SLOTS } }] }));
+  const { page } = await site.open("/libby/", api());
   await page.getByText("Massage in Saint Paul.").waitFor();
   assert.equal(await page.getByRole("heading", { level: 1 }).textContent(), "Libby Wooton");
   assert.equal(await page.getByText("Book below.").count(), 1);
@@ -50,31 +87,69 @@ test("her name and text are shown, and nothing of anyone else", async () => {
   await page.close();
 });
 
-test("a time is booked from the page end to end", async () => {
-  const { page, sent } = await site.open(
-    "/libby/",
-    api({
-      availability: () => [200, { data: { type: TYPE, slots: SLOTS } }],
-      book: () => [200, { data: { booking_id: "bk_1", type_id: TYPE.id, starts_at: SLOTS[0].starts_at, ends_at: SLOTS[0].ends_at } }],
-    }),
-  );
+test("the three lengths show as one booking, with only the lengths open at the time chosen", async () => {
+  const { page } = await site.open("/libby/", api());
   await page.getByRole("button", { name: "Book a session" }).click();
-  await page.getByText("January 2027").waitFor();
-  await page.getByRole("button", { name: "9:00 AM" }).click();
-  await page.getByText("Fri, Jan 8 at 9:00 AM").waitFor();
-  await page.getByPlaceholder("Your name").fill("Ann Example");
-  await page.getByPlaceholder("Your email").fill("ann@example.com");
+  await page.getByText("20, 40 or 60 minutes with Libby Wooton").waitFor();
+  assert.equal(await page.locator("#bookingTitle").textContent(), "Sports massage");
+  await page.getByRole("button", { name: "11:00 AM" }).click();
+  assert.equal(await page.getByRole("radio", { name: "20 minutes" }).count(), 1);
+  assert.equal(await page.getByRole("radio", { name: "40 minutes" }).count(), 0);
+  assert.equal(await page.getByRole("radio", { name: "60 minutes" }).count(), 1);
+  await page.getByText("Cancel at least 24 hours ahead for a full refund; with less notice, no refund.").waitFor();
+  await page.close();
+});
+
+test("paying at the appointment books the length chosen with no card", async () => {
+  const { page, sent } = await site.open("/libby/", api());
+  await pickNine(page);
+  await page.getByRole("radio", { name: "40 minutes" }).check();
+  await page.getByRole("radio", { name: /Pay at the appointment/ }).check();
+  await page.getByText("Payment is at the start of the appointment.").waitFor();
   await page.getByRole("button", { name: "Book →" }).click();
 
-  await page.getByText("Booked: Massage, Fri, Jan 8 at 9:00 AM.").waitFor();
-  const booking = sent.find((r) => r.method === "POST");
-  assert.equal(booking.path, "/v1/booking/types/libby-massage/bookings");
+  await page.getByText("Booked: Sports massage: 40 minutes, Fri, Jan 8 at 9:00 AM.").waitFor();
+  assert.equal(sent.filter((r) => r.path.endsWith("/payments")).length, 0);
+  const booking = sent.find((r) => r.path.endsWith("/bookings"));
+  assert.equal(booking.path, "/v1/booking/types/libby-convention-40/bookings");
   assert.deepEqual(booking.body, {
-    starts_at: SLOTS[0].starts_at,
+    starts_at: NINE,
     name: "Ann Example",
     email: "ann@example.com",
     turnstile_token: "e2e-token",
+    option_id: "cash",
   });
+  await page.close();
+});
+
+test("paying now holds the card for the length's price, then books with that payment", async () => {
+  const { page, sent } = await site.open("/libby/", api());
+  await pickNine(page);
+  await page.getByRole("radio", { name: "60 minutes" }).check();
+  assert.equal(await page.getByRole("button", { name: "Book →" }).isVisible(), false);
+  await page.getByRole("button", { name: "Pay $128 by card →" }).click();
+  await page.getByText("Card field (pk_test_1)").waitFor();
+  await page.getByRole("button", { name: "Book →" }).click();
+
+  await page.getByText("Your card was charged $128.").waitFor();
+  const payment = sent.find((r) => r.path.endsWith("/payments"));
+  assert.equal(payment.path, "/v1/booking/types/libby-convention-60/payments");
+  assert.deepEqual(payment.body, { option_id: "regular", starts_at: NINE });
+  const booking = sent.find((r) => r.path.endsWith("/bookings"));
+  assert.equal(booking.path, "/v1/booking/types/libby-convention-60/bookings");
+  assert.equal(booking.body.option_id, "regular");
+  assert.equal(booking.body.payment_intent_id, "pi_1");
+  await page.close();
+});
+
+test("changing the length drops a card payment opened for another", async () => {
+  const { page } = await site.open("/libby/", api());
+  await pickNine(page);
+  await page.getByRole("button", { name: "Pay $43 by card →" }).click();
+  await page.getByText("Card field (pk_test_1)").waitFor();
+  await page.getByRole("radio", { name: "40 minutes" }).check();
+  await page.getByRole("button", { name: "Pay $86 by card →" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Book →" }).isVisible(), false);
   await page.close();
 });
 
@@ -83,17 +158,15 @@ test("a time taken meanwhile says so and shows the times again", async () => {
   const { page } = await site.open(
     "/libby/",
     api({
-      availability: () => {
+      availability: (m) => {
         loads += 1;
-        return [200, { data: { type: TYPE, slots: loads === 1 ? SLOTS : SLOTS.slice(1) } }];
+        return [200, { data: { type: type(m), slots: slots(m, loads <= 3 ? [NINE, ELEVEN] : [ELEVEN]) } }];
       },
       book: () => [409, { error: { code: "slot_taken", message: "That time is not open" } }],
     }),
   );
-  await page.getByRole("button", { name: "Book a session" }).click();
-  await page.getByRole("button", { name: "9:00 AM" }).click();
-  await page.getByPlaceholder("Your name").fill("Ann Example");
-  await page.getByPlaceholder("Your email").fill("ann@example.com");
+  await pickNine(page);
+  await page.getByRole("radio", { name: /Pay at the appointment/ }).check();
   await page.getByRole("button", { name: "Book →" }).click();
   await page.getByText("That time was just taken.").waitFor();
   await page.getByRole("button", { name: "11:00 AM" }).waitFor();
