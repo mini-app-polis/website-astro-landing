@@ -1,5 +1,11 @@
 # Changelog
 
+# [1.3.0](https://github.com/mini-app-polis/website-astro-landing/compare/v1.2.1...v1.3.0) (2026-12-21)
+
+### Features
+
+* **libby:** book her sports massage lengths with card or pay-at-appointment ([c919241](https://github.com/mini-app-polis/website-astro-landing/commit/c9192414b11d9cdd85f9262688d1b8942fc95f8c))
+
 ## [1.2.1](https://github.com/mini-app-polis/website-astro-landing/compare/v1.2.0...v1.2.1) (2026-12-20)
 
 
