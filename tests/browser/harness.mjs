@@ -1,7 +1,7 @@
 // The built site in a real browser: `astro preview` serves dist/ (built
 // against a stub API by `npm run test:browser`), and each page has the API
-// and Turnstile stubbed in the browser, so nothing is booked and no
-// challenge is solved.
+// Turnstile and Stripe.js stubbed in the browser, so nothing is booked, no
+// challenge is solved and no card is charged.
 //
 // The browser is Chrome: CHROME_PATH if set, else the installed Chrome. It
 // runs in Chicago's time zone, so the visitor's own zone is known.
@@ -18,6 +18,20 @@ const FAKE_TURNSTILE = `
     reset() {},
     remove() {},
   };
+`;
+
+// Stands in for Stripe.js: a card field that mounts, and a payment that
+// Stripe holds for capture, as a card it approved.
+const FAKE_STRIPE = `
+  window.Stripe = (key) => ({
+    elements: () => ({
+      create: () => ({
+        mount(el) { el.textContent = "Card field (" + key + ")"; },
+        destroy() {},
+      }),
+    }),
+    confirmPayment: async () => ({ paymentIntent: { id: "pi_1", status: "requires_capture" } }),
+  });
 `;
 
 // `astro preview` runs as one background server per checkout, whatever port
@@ -50,6 +64,9 @@ export async function start() {
     const sent = [];
     await page.route("https://challenges.cloudflare.com/**", (route) =>
       route.fulfill({ contentType: "text/javascript", body: FAKE_TURNSTILE }),
+    );
+    await page.route("https://js.stripe.com/**", (route) =>
+      route.fulfill({ contentType: "text/javascript", body: FAKE_STRIPE }),
     );
     await page.route(`${API}/**`, async (route) => {
       const request = route.request();
