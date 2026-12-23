@@ -1,5 +1,11 @@
 # Changelog
 
+# [1.4.0](https://github.com/mini-app-polis/website-astro-landing/compare/v1.3.1...v1.4.0) (2026-12-23)
+
+### Features
+
+* **libby:** make paying online the main booking path, with pay at the appointment as a small switch ([867f6a5](https://github.com/mini-app-polis/website-astro-landing/commit/867f6a5a4aade2cc5f4373989e62f6d7e150f294))
+
 ## [1.3.1](https://github.com/mini-app-polis/website-astro-landing/compare/v1.3.0...v1.3.1) (2026-12-23)
 
 ### Bug Fixes
