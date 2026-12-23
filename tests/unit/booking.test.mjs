@@ -5,12 +5,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  appointmentOption,
   asLengths,
   book,
   bookingBody,
   bookingError,
   defaultLength,
   defaultOption,
+  dueText,
   fetchAvailability,
   formatAmount,
   groupByDay,
@@ -19,6 +21,7 @@ import {
   monthLabel,
   monthOf,
   monthWeeks,
+  onlineOption,
   openLengths,
   policyText,
   shiftMonth,
@@ -233,6 +236,23 @@ test("prices read as money, the first option is chosen first, and a type with no
   ];
   assert.equal(defaultOption({ ...TYPE, prices }).id, "regular");
   assert.equal(defaultOption(TYPE), undefined);
+  // Online first, whichever order the API lists them in.
+  assert.equal(defaultOption({ ...TYPE, prices: [...prices].reverse() }).id, "regular");
+  assert.equal(onlineOption({ ...TYPE, prices }).id, "regular");
+  assert.equal(appointmentOption({ ...TYPE, prices }).id, "cash");
+  assert.equal(onlineOption({ ...TYPE, prices: [prices[1]] }), undefined);
+  assert.equal(appointmentOption({ ...TYPE, prices: [prices[0]] }), undefined);
+  assert.equal(defaultOption({ ...TYPE, prices: [prices[1]] }).id, "cash");
+});
+
+test("paying at the appointment states the online price as due, never Free", () => {
+  for (const [amount, text] of [
+    [4300, "$43 due at the appointment"],
+    [8600, "$86 due at the appointment"],
+    [12800, "$128 due at the appointment"],
+  ]) {
+    assert.equal(dueText({ id: "regular", label: "Pay now", amount, currency: "usd" }), text);
+  }
 });
 
 test("the cancellation policy reads as a sentence, and a type with none states none", () => {
