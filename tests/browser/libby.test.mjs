@@ -100,46 +100,98 @@ test("the three lengths show as one booking, with only the lengths open at the t
   await page.close();
 });
 
-test("paying at the appointment books the length chosen with no card", async () => {
-  const { page, sent } = await site.open("/libby/", api());
-  await pickNine(page);
-  await page.getByRole("radio", { name: "40 minutes" }).check();
-  await page.getByRole("radio", { name: /Pay at the appointment/ }).check();
-  await page.getByText("Payment is at the start of the appointment.").waitFor();
-  await page.getByRole("button", { name: "Book →" }).click();
+const SWITCH = "Need to pay at the appointment instead?";
 
-  await page.getByText("Booked: Sports massage: 40 minutes, Fri, Jan 8 at 9:00 AM.").waitFor();
-  assert.equal(sent.filter((r) => r.path.endsWith("/payments")).length, 0);
-  const booking = sent.find((r) => r.path.endsWith("/bookings"));
-  assert.equal(booking.path, "/v1/booking/types/libby-convention-40/bookings");
-  assert.deepEqual(booking.body, {
-    starts_at: NINE,
-    name: "Ann Example",
-    email: "ann@example.com",
-    turnstile_token: "e2e-token",
-    option_id: "cash",
+for (const minutes of [20, 40, 60]) {
+  const price = `$${PRICES[minutes] / 100}`;
+
+  test(`${minutes} minutes: the online price and card payment are the default, with no choice of two`, async () => {
+    const { page } = await site.open("/libby/", api());
+    await pickNine(page);
+    await page.getByRole("radio", { name: `${minutes} minutes` }).check();
+    await page.getByRole("button", { name: `Pay ${price} by card →` }).waitFor();
+    assert.equal(await page.getByRole("radio", { name: /Pay at the appointment/ }).count(), 0);
+    assert.equal(await page.getByText("Free", { exact: true }).count(), 0);
+    await page.getByText("Cancel at least 24 hours ahead for a full refund").waitFor();
+    await page.getByRole("button", { name: SWITCH }).waitFor();
+    await page.close();
   });
-  await page.close();
-});
 
-test("paying now holds the card for the length's price, then books with that payment", async () => {
-  const { page, sent } = await site.open("/libby/", api());
-  await pickNine(page);
-  await page.getByRole("radio", { name: "60 minutes" }).check();
-  assert.equal(await page.getByRole("button", { name: "Book →" }).isVisible(), false);
-  await page.getByRole("button", { name: "Pay $128 by card →" }).click();
-  await page.getByText("Card field (pk_test_1)").waitFor();
-  await page.getByRole("button", { name: "Book →" }).click();
+  test(`${minutes} minutes: paying at the appointment says what is due, books with no card, and can go back`, async () => {
+    const { page, sent } = await site.open("/libby/", api());
+    await pickNine(page);
+    await page.getByRole("radio", { name: `${minutes} minutes` }).check();
+    await page.getByRole("button", { name: SWITCH }).click();
+    await page.getByText(`${price} due at the appointment`).waitFor();
+    await page.getByText("Payment is at the start of the appointment.").waitFor();
+    assert.equal(await page.getByText("Free", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("full refund").isVisible(), false);
+    assert.equal(await page.getByRole("button", { name: /by card/ }).isVisible(), false);
 
-  await page.getByText("Your card was charged $128.").waitFor();
-  const payment = sent.find((r) => r.path.endsWith("/payments"));
-  assert.equal(payment.path, "/v1/booking/types/libby-convention-60/payments");
-  assert.deepEqual(payment.body, { option_id: "regular", starts_at: NINE });
-  const booking = sent.find((r) => r.path.endsWith("/bookings"));
-  assert.equal(booking.path, "/v1/booking/types/libby-convention-60/bookings");
-  assert.equal(booking.body.option_id, "regular");
-  assert.equal(booking.body.payment_intent_id, "pi_1");
-  await page.close();
+    await page.getByRole("button", { name: "Pay online instead" }).click();
+    await page.getByRole("button", { name: `Pay ${price} by card →` }).waitFor();
+    await page.getByText("Cancel at least 24 hours ahead for a full refund").waitFor();
+    await page.getByRole("button", { name: SWITCH }).click();
+    await page.getByText(`${price} due at the appointment`).waitFor();
+    await page.getByRole("button", { name: "Book →" }).click();
+
+    await page.getByText(`Booked: Sports massage: ${minutes} minutes, Fri, Jan 8 at 9:00 AM.`).waitFor();
+    assert.equal(sent.filter((r) => r.path.endsWith("/payments")).length, 0);
+    const booking = sent.find((r) => r.path.endsWith("/bookings"));
+    assert.equal(booking.path, `/v1/booking/types/libby-convention-${minutes}/bookings`);
+    assert.deepEqual(booking.body, {
+      starts_at: NINE,
+      name: "Ann Example",
+      email: "ann@example.com",
+      turnstile_token: "e2e-token",
+      option_id: "cash",
+    });
+    await page.close();
+  });
+
+  test(`${minutes} minutes: paying online holds the card for the price, then books with that payment`, async () => {
+    const { page, sent } = await site.open("/libby/", api());
+    await pickNine(page);
+    await page.getByRole("radio", { name: `${minutes} minutes` }).check();
+    assert.equal(await page.getByRole("button", { name: "Book →" }).isVisible(), false);
+    await page.getByRole("button", { name: `Pay ${price} by card →` }).click();
+    await page.getByText("Card field (pk_test_1)").waitFor();
+    await page.getByRole("button", { name: "Book →" }).click();
+
+    await page.getByText(`Your card was charged ${price}.`).waitFor();
+    const payment = sent.find((r) => r.path.endsWith("/payments"));
+    assert.equal(payment.path, `/v1/booking/types/libby-convention-${minutes}/payments`);
+    assert.deepEqual(payment.body, { option_id: "regular", starts_at: NINE });
+    const booking = sent.find((r) => r.path.endsWith("/bookings"));
+    assert.equal(booking.path, `/v1/booking/types/libby-convention-${minutes}/bookings`);
+    assert.equal(booking.body.option_id, "regular");
+    assert.equal(booking.body.payment_intent_id, "pi_1");
+    await page.close();
+  });
+}
+
+test("a type with only one kind of price books without a switch", async () => {
+  for (const [id, label, amount] of [
+    ["regular", "Pay now", 4300],
+    ["cash", "Pay at the appointment", 0],
+  ]) {
+    const only = (m) => ({ ...type(m), prices: [{ id, label, amount, currency: "usd" }] });
+    const { page, sent } = await site.open(
+      "/libby/",
+      api({ availability: (m) => [200, { data: { type: only(m), slots: slots(m) } }] }),
+    );
+    await pickNine(page);
+    assert.equal(await page.getByRole("button", { name: SWITCH }).isVisible(), false);
+    assert.equal(await page.getByRole("button", { name: "Pay online instead" }).isVisible(), false);
+    if (amount > 0) {
+      await page.getByRole("button", { name: "Pay $43 by card →" }).click();
+      await page.getByText("Card field (pk_test_1)").waitFor();
+    }
+    await page.getByRole("button", { name: "Book →" }).click();
+    await page.getByText("Booked: Sports massage: 20 minutes").waitFor();
+    assert.equal(sent.find((r) => r.path.endsWith("/bookings")).body.option_id, id);
+    await page.close();
+  }
 });
 
 test("changing the length drops a card payment opened for another", async () => {
@@ -166,7 +218,7 @@ test("a time taken meanwhile says so and shows the times again", async () => {
     }),
   );
   await pickNine(page);
-  await page.getByRole("radio", { name: /Pay at the appointment/ }).check();
+  await page.getByRole("button", { name: SWITCH }).click();
   await page.getByRole("button", { name: "Book →" }).click();
   await page.getByText("That time was just taken.").waitFor();
   await page.getByRole("button", { name: "11:00 AM" }).waitFor();

@@ -118,11 +118,13 @@ const typeIds = ["libby-convention-20", "libby-convention-40", "libby-convention
           required
           class="w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:border-white/25 focus:outline-none"
         />
-        <fieldset id="bookingRates" class="hidden space-y-2">
-          <legend class="mb-1 text-xs text-slate-400">Payment</legend>
-          <div id="bookingRateOptions" class="space-y-2"></div>
-        </fieldset>
-        <p id="bookingCashNote" class="hidden text-xs text-slate-500">Payment is at the start of the appointment.</p>
+        <p id="bookingCashNote" class="hidden space-y-1 text-xs text-slate-500">
+          <span id="bookingDue" class="block text-sm text-slate-200"></span>
+          <span class="block">Payment is at the start of the appointment.</span>
+          <button id="bookingOnline" type="button" class="font-mono text-slate-400 underline hover:text-accent">
+            Pay online instead
+          </button>
+        </p>
         <div id="bookingCardArea" class="hidden space-y-2">
           <div id="bookingCard"></div>
           <button
@@ -130,6 +132,9 @@ const typeIds = ["libby-convention-20", "libby-convention-40", "libby-convention
             type="button"
             class="inline-flex items-center gap-2 rounded-full bg-accent px-6 py-2.5 font-mono text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-50"
           ></button>
+          <button id="bookingAtVisit" type="button" class="block text-xs text-slate-500 underline hover:text-accent">
+            Need to pay at the appointment instead?
+          </button>
           <p id="bookingCardNote" class="hidden text-xs text-slate-500">Your card is charged only once the booking is confirmed.</p>
         </div>
         <p id="bookingPolicy" class="hidden text-xs text-slate-500"></p>
@@ -163,7 +168,9 @@ const typeIds = ["libby-convention-20", "libby-convention-40", "libby-convention
       book,
       bookingBody,
       defaultLength,
+      appointmentOption,
       defaultOption,
+      dueText,
       fetchAvailability,
       formatAmount,
       groupByDay,
@@ -172,6 +179,7 @@ const typeIds = ["libby-convention-20", "libby-convention-40", "libby-convention
       monthLabel,
       monthOf,
       monthWeeks,
+      onlineOption,
       openLengths,
       policyText,
       shiftMonth,
@@ -241,9 +249,10 @@ const typeIds = ["libby-convention-20", "libby-convention-40", "libby-convention
     const nameEl = $<HTMLInputElement>("bookingName");
     const emailEl = $<HTMLInputElement>("bookingEmail");
     const challengeEl = $("bookingChallenge");
-    const ratesEl = $("bookingRates");
-    const rateOptionsEl = $("bookingRateOptions");
     const cashNoteEl = $("bookingCashNote");
+    const dueEl = $("bookingDue");
+    const onlineEl = $<HTMLButtonElement>("bookingOnline");
+    const atVisitEl = $<HTMLButtonElement>("bookingAtVisit");
     const cardAreaEl = $("bookingCardArea");
     const cardEl = $("bookingCard");
     const payEl = $<HTMLButtonElement>("bookingPay");
@@ -262,6 +271,9 @@ const typeIds = ["libby-convention-20", "libby-convention-40", "libby-convention
     let minutes: number | undefined;
     // The price option chosen, and the card payment opened for it.
     let option: PriceOption | undefined;
+    // Paying at the appointment, chosen from under the pay button; the default
+    // is paying online.
+    let atAppointment = false;
     let stripe: { api: StripeApi; elements: StripeElements; destroy: () => void } | null = null;
     let paymentId: string | null = null;
     // The visitor's pick of time zone, day and month shown; unset, their own
@@ -425,8 +437,25 @@ const typeIds = ["libby-convention-20", "libby-convention-40", "libby-convention
       renderPayment();
     }
 
+    // Online unless the visitor chose the appointment, and the type offers it.
+    function pickOption() {
+      const type = chosenType();
+      option = type && atAppointment ? (appointmentOption(type) ?? defaultOption(type)) : type && defaultOption(type);
+    }
+
     function renderPayment() {
+      const type = chosenType();
+      const online = type && onlineOption(type);
+      const both = online !== undefined && type !== undefined && appointmentOption(type) !== undefined;
       show(cashNoteEl, option !== undefined && !paid());
+      dueEl.textContent = online ? dueText(online) : "";
+      show(dueEl, online !== undefined);
+      show(onlineEl, both);
+      show(atVisitEl, both);
+      // The refund wording is for card payments.
+      const policy = type && paid() ? policyText(type) : null;
+      policyEl.textContent = policy ?? "";
+      show(policyEl, policy !== null);
       show(cardAreaEl, paid());
       // These buttons lay out inline-flex, which the hidden class does not beat.
       payEl.style.display = paid() && paymentId === null ? "" : "none";
@@ -435,30 +464,15 @@ const typeIds = ["libby-convention-20", "libby-convention-40", "libby-convention
       submitEl.style.display = !paid() || paymentId !== null ? "" : "none";
     }
 
+    // A length's own prices: the chosen way of paying carries over to it.
     function renderRates() {
-      rateOptionsEl.replaceChildren();
-      const type = chosenType();
-      const prices = type?.prices ?? [];
-      option = type ? defaultOption(type) : undefined;
-      show(ratesEl, prices.length > 0);
-      for (const p of prices) {
-        const label = el("label", "flex cursor-pointer items-center gap-3 text-sm text-slate-200");
-        const input = el("input");
-        input.type = "radio";
-        input.name = "rate";
-        input.value = p.id;
-        input.checked = p.id === option?.id;
-        input.addEventListener("change", () => {
-          option = p;
-          dropPayment();
-        });
-        label.append(input, el("span", "", p.label), el("span", "font-mono text-accent", formatAmount(p.amount, p.currency)));
-        rateOptionsEl.append(label);
-      }
-      const policy = type ? policyText(type) : null;
-      policyEl.textContent = policy ?? "";
-      show(policyEl, policy !== null);
+      pickOption();
       dropPayment();
+    }
+
+    function payAt(appointment: boolean) {
+      atAppointment = appointment;
+      renderRates();
     }
 
     async function openCard() {
@@ -565,9 +579,8 @@ const typeIds = ["libby-convention-20", "libby-convention-40", "libby-convention
       minutes = undefined;
       renderLengths(null);
       option = undefined;
+      atAppointment = false;
       dropPayment();
-      show(ratesEl, false);
-      show(policyEl, false);
       zoneEl.disabled = false;
       setBusy(false);
       setError("");
@@ -593,6 +606,8 @@ const typeIds = ["libby-convention-20", "libby-convention-40", "libby-convention
     dialog.addEventListener("close", reset);
     $("changeTime").addEventListener("click", () => chooseTime(null));
     payEl.addEventListener("click", () => void openCard());
+    atVisitEl.addEventListener("click", () => payAt(true));
+    onlineEl.addEventListener("click", () => payAt(false));
     zoneEl.addEventListener("change", () => {
       zone = zoneEl.value;
       dayKey = null;

@@ -196,10 +196,26 @@ export function asLengths(list: Availability[]): Availability {
   };
 }
 
-/** The option chosen first: the type's first, or none when it has no
- * options (it books free). */
+/** The option paid online by card: the first with an amount above 0. */
+export function onlineOption(type: BookingType): PriceOption | undefined {
+  return (type.prices ?? []).find((p) => p.amount > 0);
+}
+
+/** The option paid at the appointment: the one with amount 0. */
+export function appointmentOption(type: BookingType): PriceOption | undefined {
+  return (type.prices ?? []).find((p) => p.amount === 0);
+}
+
+/** The option chosen first: paying online when the type has it, else its
+ * first, or none when it has no options (it books free). */
 export function defaultOption(type: BookingType): PriceOption | undefined {
-  return (type.prices ?? [])[0];
+  return onlineOption(type) ?? (type.prices ?? [])[0];
+}
+
+/** What is due when paying at the appointment: "$43 due at the appointment",
+ * the online price being what is owed. */
+export function dueText(online: PriceOption): string {
+  return `${formatAmount(online.amount, online.currency)} due at the appointment`;
 }
 
 /** An amount in the currency's smallest unit, as the visitor reads it. */
