@@ -6,9 +6,11 @@
 // API's whole schema. See harness.mjs for the guard and why this suite is
 // read-only.
 
-import { test } from "node:test";
+import { before, test } from "node:test";
 import assert from "node:assert/strict";
-import { call, expectData, expectError, expectShape } from "./harness.mjs";
+import { call, expectData, expectError, expectShape, waitUntilReady } from "./harness.mjs";
+
+before(() => waitUntilReady());
 
 const PAGE = { page: "string", text: "string", links: "array" };
 
