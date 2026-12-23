@@ -440,7 +440,8 @@ const typeIds = ["libby-convention-20", "libby-convention-40", "libby-convention
     // Online unless the visitor chose the appointment, and the type offers it.
     function pickOption() {
       const type = chosenType();
-      option = type && atAppointment ? (appointmentOption(type) ?? defaultOption(type)) : type && defaultOption(type);
+      if (type && atAppointment) option = appointmentOption(type) ?? defaultOption(type);
+      else option = type ? defaultOption(type) : undefined;
     }
 
     function renderPayment() {
