@@ -15,7 +15,7 @@ function type(minutes) {
   return {
     id: `libby-convention-${minutes}`,
     title: `Sports massage: ${minutes} minutes`,
-    person: "Libby Wooton",
+    person: "Libby Levine",
     duration_minutes: minutes,
     time_zone: "America/Chicago",
     lengths: [],
@@ -78,7 +78,7 @@ async function pickNine(page) {
 test("her name and text are shown, and nothing of anyone else", async () => {
   const { page } = await site.open("/libby/", api());
   await page.getByText("Massage in Saint Paul.").waitFor();
-  assert.equal(await page.getByRole("heading", { level: 1 }).textContent(), "Libby Wooton");
+  assert.equal(await page.getByRole("heading", { level: 1 }).textContent(), "Libby Levine");
   assert.equal(await page.getByText("Book below.").count(), 1);
   const html = await page.content();
   assert.doesNotMatch(html.replace(/https:\/\/[a-z.]*kaianolevine\.com\//g, ""), /kaiano/i);
@@ -90,7 +90,7 @@ test("her name and text are shown, and nothing of anyone else", async () => {
 test("the three lengths show as one booking, with only the lengths open at the time chosen", async () => {
   const { page } = await site.open("/libby/", api());
   await page.getByRole("button", { name: "Book a session" }).click();
-  await page.getByText("20, 40 or 60 minutes with Libby Wooton").waitFor();
+  await page.getByText("20, 40 or 60 minutes with Libby Levine").waitFor();
   assert.equal(await page.locator("#bookingTitle").textContent(), "Sports massage");
   await page.getByRole("button", { name: "11:00 AM" }).click();
   assert.equal(await page.getByRole("radio", { name: "20 minutes" }).count(), 1);
@@ -184,7 +184,7 @@ test("an API that cannot be reached leaves her name and says the times could not
   );
   await page.getByRole("button", { name: "Book a session" }).click();
   await page.getByText("Open times could not be loaded just now.").waitFor();
-  assert.equal(await page.getByRole("heading", { level: 1 }).textContent(), "Libby Wooton");
+  assert.equal(await page.getByRole("heading", { level: 1 }).textContent(), "Libby Levine");
   assert.equal(sent.filter((r) => r.method === "POST").length, 0);
   await page.close();
 });
