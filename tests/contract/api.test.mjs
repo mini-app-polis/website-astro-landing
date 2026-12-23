@@ -40,7 +40,7 @@ for (const id of ["libby-convention-20", "libby-convention-40", "libby-conventio
       refund_notice_hours: "number",
       late_refund_percent: "number",
     }, `${path}.type`);
-    assert.equal(type.person, "Libby Wooton");
+    assert.equal(type.person, "Libby Levine");
     assert.ok(Array.isArray(type.prices) && type.prices.length > 0, `${path} type.prices is not a list of options`);
     type.prices.forEach((p, i) =>
       expectShape(p, { id: "string", label: "string", amount: "number", currency: "string" }, `${path}.type.prices[${i}]`),
