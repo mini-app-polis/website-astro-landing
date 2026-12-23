@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/mini-app-polis/website-astro-landing/compare/v1.3.0...v1.3.1) (2026-12-23)
+
+### Bug Fixes
+
+* **deps:** patch vulnerable dependencies (domutils) ([9ddda6e](https://github.com/mini-app-polis/website-astro-landing/commit/9ddda6e87206dc8ed0736b40b3308abfe4d4df8e))
+* **libby:** show her name as Libby Levine ([07f3d8b](https://github.com/mini-app-polis/website-astro-landing/commit/07f3d8b111f20892cb3e2a4f1d89cbd8daed6d39))
+
 # [1.3.0](https://github.com/mini-app-polis/website-astro-landing/compare/v1.2.1...v1.3.0) (2026-12-21)
 
 ### Features
