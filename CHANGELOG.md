@@ -1,5 +1,11 @@
 # Changelog
 
+# [1.5.0](https://github.com/mini-app-polis/website-astro-landing/compare/v1.4.1...v1.5.0) (2026-12-28)
+
+### Features
+
+* **links:** lay the links out in columns that fit the screen, with a colour for each group ([a55bfc3](https://github.com/mini-app-polis/website-astro-landing/commit/a55bfc3678ea0367a1255f6a91fc78a95b992071))
+
 ## [1.4.1](https://github.com/mini-app-polis/website-astro-landing/compare/v1.4.0...v1.4.1) (2026-12-28)
 
 ### Bug Fixes
