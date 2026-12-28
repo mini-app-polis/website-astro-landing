@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.1](https://github.com/mini-app-polis/website-astro-landing/compare/v1.4.0...v1.4.1) (2026-12-28)
+
+### Bug Fixes
+
+* **deps:** bump the dependencies group with 2 updates ([3d8aaf8](https://github.com/mini-app-polis/website-astro-landing/commit/3d8aaf876421d6704a1137ff5d1cdcb7bd7fdad0))
+
 # [1.4.0](https://github.com/mini-app-polis/website-astro-landing/compare/v1.3.1...v1.4.0) (2026-12-23)
 
 ### Features
