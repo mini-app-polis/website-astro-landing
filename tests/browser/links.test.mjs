@@ -1,5 +1,5 @@
-// /links end to end: the configured links from the API, one button each, in
-// order; an empty list and an API that fails say so.
+// /links end to end: the configured links from the API, in order, in columns
+// that fit the screen; an empty list and an API that fails say so.
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +21,9 @@ const LINKS = [
 test("the configured links are shown in order", async () => {
   const { page } = await site.open("/links/", () => [200, { data: { page: "links", text: "Hello.", links: LINKS } }]);
   await page.getByRole("link", { name: "Lessons" }).waitFor();
-  const shown = await page.getByRole("link").evaluateAll((els) => els.map((a) => [a.textContent, a.getAttribute("href")]));
+  const shown = await page.getByRole("link").evaluateAll((els) =>
+    els.map((a) => [a.querySelector(".label").textContent, a.getAttribute("href")]),
+  );
   assert.deepEqual(shown, LINKS.map((l) => [l.label, l.url]));
   assert.equal(await page.getByText("Hello.").count(), 1);
   assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex, nofollow");
@@ -52,7 +54,28 @@ test("links are grouped under their headings", async () => {
   await page.getByRole("heading", { name: "WCS" }).waitFor();
   const headings = await page.getByRole("heading", { level: 2 }).allTextContents();
   assert.deepEqual(headings, ["WCS", "Software", "Other"]);
-  const order = await page.getByRole("link").allTextContents();
+  const order = await page.getByRole("link").locator(".label").allTextContents();
   assert.deepEqual(order, ["Lessons", "Events", "Code", "Misc"]);
+  await page.close();
+});
+
+test("a link is named by its label and shows where it goes", async () => {
+  const links = [{ label: "Lessons", url: "https://www.lessons.example/book/" }];
+  const { page } = await site.open("/links/", () => [200, { data: { page: "links", text: "", links } }]);
+  await page.getByRole("link", { name: "Lessons", exact: true }).getByText("lessons.example/book", { exact: true }).waitFor();
+  await page.close();
+});
+
+test("the groups stand side by side on a wide screen and stack on a phone", async () => {
+  const links = ["A", "B", "C"].map((group) => ({ label: group, url: "https://long-name.example/a-long/path/to/cut", group }));
+  const { page } = await site.open("/links/", () => [200, { data: { page: "links", text: "", links } }]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("heading", { name: "A" }).waitFor();
+  for (const [width, rows] of [[1280, 1], [800, 2], [360, 3]]) {
+    await page.setViewportSize({ width, height: 800 });
+    const tops = await page.getByRole("heading", { level: 2 }).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
+    assert.equal(new Set(tops).size, rows, `${width}px wide`);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}px scrolls sideways`);
+  }
   await page.close();
 });

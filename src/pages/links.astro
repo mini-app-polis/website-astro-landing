@@ -5,28 +5,66 @@ const apiBase = import.meta.env.PUBLIC_API_URL ?? "";
 ---
 
 <!--
-  A links page: the configured list of links, one button each, grouped under
-  their headings (WCS, Software, Other…) in the order the groups first appear. Unlisted
-  (noindex, linked from nowhere) and served at links.kaianolevine.com. The
-  list is read from the API in the browser (GET /v1/pages/links), so changing
-  it needs no rebuild.
+  A links page: the configured list of links, a column for each group (WCS,
+  Software, Other…) in the order the groups first appear. The columns wrap to
+  fit the screen and stay centred, however many there are. Unlisted (noindex,
+  linked from nowhere) and served at links.kaianolevine.com. The list is read
+  from the API in the browser (GET /v1/pages/links), so changing it needs no
+  rebuild.
 -->
 <Bare title="Links" canonical="https://links.kaianolevine.com/">
-  <main class="mx-auto max-w-md px-6 py-16">
-    <div id="linksText" class="mb-8 space-y-2 text-center text-sm text-slate-300"></div>
+  <main class="links mx-auto flex min-h-dvh max-w-6xl flex-col justify-center px-5 py-14 sm:px-8 sm:py-20">
+    <header class="mb-10 text-center sm:mb-14">
+      <h1 class="font-display text-5xl tracking-tight text-slate-50 sm:text-7xl">Links</h1>
+      <div id="linksText" class="mx-auto mt-4 max-w-prose space-y-2 text-slate-300 empty:hidden"></div>
+    </header>
     <ul
       id="links"
       data-api-base={apiBase}
       data-page="links"
-      class="space-y-3"
+      class="flex flex-wrap justify-center gap-x-8 gap-y-12"
       aria-label="Links"
     ></ul>
-    <p id="linksStatus" class="text-center text-sm text-slate-500" role="status">Loading…</p>
+    <p id="linksStatus" class="text-center text-sm text-slate-400" role="status">Loading…</p>
   </main>
 </Bare>
 
 <script>
-  import { fetchPage, groupLinks, paragraphs } from "../lib/pages";
+  import { displayAddress, fetchPage, groupLinks, paragraphs, type LinkGroup, type PageLink } from "../lib/pages";
+
+  function element(tag: string, className: string, text = ""): HTMLElement {
+    const el = document.createElement(tag);
+    el.className = className;
+    el.textContent = text;
+    return el;
+  }
+
+  function linkItem(link: PageLink): HTMLElement {
+    const a = document.createElement("a");
+    a.href = link.url;
+    a.rel = "noopener";
+    a.className =
+      "tile group flex items-center gap-4 rounded-2xl border px-5 py-4 transition duration-200 hover:-translate-y-0.5";
+    const text = element("span", "min-w-0 flex-1");
+    const address = element("span", "mt-0.5 block truncate font-mono text-xs text-slate-400", displayAddress(link.url));
+    const arrow = element("span", "tone transition-transform duration-200 group-hover:translate-x-1", "→");
+    // The link is named by its label alone.
+    for (const el of [address, arrow]) el.setAttribute("aria-hidden", "true");
+    text.append(element("span", "label block font-medium text-slate-50", link.label), address);
+    a.append(text, arrow);
+    const item = document.createElement("li");
+    item.append(a);
+    return item;
+  }
+
+  function groupColumn(group: LinkGroup): HTMLElement {
+    const column = element("li", "column w-full sm:w-80");
+    if (group.group) column.append(element("h2", "mb-4 border-b pb-3 font-display text-2xl text-slate-50", group.group));
+    const items = element("ul", "space-y-3");
+    items.append(...group.links.map(linkItem));
+    column.append(items);
+    return column;
+  }
 
   const list = document.getElementById("links");
   const status = document.getElementById("linksStatus");
@@ -39,42 +77,65 @@ const apiBase = import.meta.env.PUBLIC_API_URL ?? "";
       }
       status.textContent = page.links.length === 0 ? "No links yet." : "";
       status.classList.toggle("hidden", page.links.length > 0);
-      textEl.replaceChildren(
-        ...paragraphs(page.text).map((line) => {
-          const p = document.createElement("p");
-          p.textContent = line;
-          return p;
-        }),
-      );
-      list.replaceChildren(
-        ...groupLinks(page.links).map((group) => {
-          const section = document.createElement("li");
-          section.className = "space-y-3";
-          if (group.group) {
-            const heading = document.createElement("h2");
-            heading.textContent = group.group;
-            heading.className = "pt-4 text-center font-mono text-xs uppercase tracking-widest text-slate-500";
-            section.append(heading);
-          }
-          const items = document.createElement("ul");
-          items.className = "space-y-3";
-          items.append(
-            ...group.links.map((link) => {
-              const item = document.createElement("li");
-              const a = document.createElement("a");
-              a.href = link.url;
-              a.textContent = link.label;
-              a.rel = "noopener";
-              a.className =
-                "block rounded-xl border border-white/10 bg-white/[0.03] px-5 py-4 text-center text-sm font-medium text-slate-100 transition-colors hover:border-accent hover:text-accent";
-              item.append(a);
-              return item;
-            }),
-          );
-          section.append(items);
-          return section;
-        }),
-      );
+      textEl.replaceChildren(...paragraphs(page.text).map((line) => element("p", "", line)));
+      list.replaceChildren(...groupLinks(page.links).map(groupColumn));
     });
   }
 </script>
+
+<style is:global>
+  /* Each column has its own colour, by its place: a new group gets the next. */
+  .links .column {
+    --tone: #9cc5a1;
+    animation: rise 500ms ease-out both;
+  }
+  .links .column:nth-child(4n + 2) {
+    --tone: #e8b86d;
+    animation-delay: 80ms;
+  }
+  .links .column:nth-child(4n + 3) {
+    --tone: #8fb8de;
+    animation-delay: 160ms;
+  }
+  .links .column:nth-child(4n + 4) {
+    --tone: #d9a0b4;
+    animation-delay: 240ms;
+  }
+  .links h2 {
+    border-color: color-mix(in srgb, var(--tone) 45%, transparent);
+  }
+  .links .tone {
+    color: var(--tone);
+  }
+  .links .tile {
+    border-color: color-mix(in srgb, var(--tone) 20%, transparent);
+    background: color-mix(in srgb, var(--tone) 5%, transparent);
+  }
+  .links .tile:hover {
+    border-color: color-mix(in srgb, var(--tone) 65%, transparent);
+    background: color-mix(in srgb, var(--tone) 11%, transparent);
+  }
+  .links .tile:focus-visible {
+    outline: 2px solid var(--tone);
+    outline-offset: 3px;
+  }
+  body:has(.links) {
+    background-image: radial-gradient(60rem 32rem at 50% -8rem, rgb(156 197 161 / 0.13), transparent);
+    background-repeat: no-repeat;
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .links .column {
+      animation: none;
+    }
+    .links .tile,
+    .links .tile * {
+      transition: none;
+    }
+  }
+</style>
