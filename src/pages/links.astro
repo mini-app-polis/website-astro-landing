@@ -12,7 +12,14 @@ const apiBase = import.meta.env.PUBLIC_API_URL ?? "";
   from the API in the browser (GET /v1/pages/links), so changing it needs no
   rebuild.
 -->
-<Bare title="Links" canonical="https://links.kaianolevine.com/">
+<Bare
+  title="Links"
+  page={{
+    name: "links",
+    canonical: "https://links.kaianolevine.com/",
+    description: "Kaiano Levine's links: West Coast Swing, software and more.",
+  }}
+>
   <main class="links mx-auto flex min-h-dvh max-w-6xl flex-col justify-center px-5 py-14 sm:px-8 sm:py-20">
     <header class="mb-10 text-center sm:mb-14">
       <h1 class="font-display text-5xl tracking-tight text-slate-50 sm:text-7xl">Links</h1>

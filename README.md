@@ -67,10 +67,11 @@ src/
 ├── pages/index.astro     the landing page
 ├── pages/libby.astro     Libby's page and booking
 ├── pages/links.astro     the links page
+├── pages/404.astro       any address the site does not have
 ├── styles/global.css     the landing page's design: one type pairing, two accents
 └── styles/bare.css       the unlisted pages' design (Tailwind, theirs alone)
 functions/_middleware.js  each unlisted page at its subdomain's root
-public/                   favicon, robots.txt
+public/                   icons, share images (assets/og/), robots.txt, sitemap.xml
 ```
 
 ## Design

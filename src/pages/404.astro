@@ -1,0 +1,11 @@
+---
+import Bare from "../layouts/Bare.astro";
+---
+
+<!-- Any address the site does not have, on every host: "/" is that host's own page. -->
+<Bare title="Page not found">
+  <main class="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
+    <h1 class="font-display text-4xl tracking-tight text-slate-50">Page not found</h1>
+    <a class="font-mono text-sm text-accent hover:underline" href="/">Go to the main page</a>
+  </main>
+</Bare>

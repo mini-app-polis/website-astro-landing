@@ -1,15 +1,17 @@
 ---
 import "../styles/bare.css";
 
-// A bare page for the unlisted pages (/libby, /links): its own title and
-// canonical address, noindex, and nothing of the landing page — no site name,
-// no links back.
+// A bare page for the unlisted pages (/libby, /links) and the 404 page: its
+// own title, noindex, and nothing of the landing page — no site name, no
+// links back. An unlisted page also has its own canonical address, icon and
+// preview for when its link is shared (public/favicon-<name>.svg,
+// apple-touch-icon-<name>.png and assets/og/<name>.png).
 interface Props {
   title: string;
-  canonical: string;
+  page?: { name: string; canonical: string; description: string };
 }
 
-const { title, canonical } = Astro.props;
+const { title, page } = Astro.props;
 
 const fontsUrl =
   "https://fonts.googleapis.com/css2?family=Fraunces:opsz@9..144&family=Inter:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap";
@@ -22,7 +24,27 @@ const fontsUrl =
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{title}</title>
     <meta name="robots" content="noindex, nofollow" />
-    <link rel="canonical" href={canonical} />
+    <meta name="theme-color" content="#101412" />
+    {
+      page && (
+        <>
+          <meta name="description" content={page.description} />
+          <link rel="canonical" href={page.canonical} />
+          <link rel="icon" type="image/svg+xml" href={`/favicon-${page.name}.svg`} />
+          <link rel="apple-touch-icon" href={`/apple-touch-icon-${page.name}.png`} />
+          <meta property="og:type" content="website" />
+          <meta property="og:url" content={page.canonical} />
+          <meta property="og:title" content={title} />
+          <meta property="og:description" content={page.description} />
+          <meta property="og:locale" content="en_US" />
+          <meta property="og:image" content={new URL(`/assets/og/${page.name}.png`, page.canonical).href} />
+          <meta property="og:image:width" content="1200" />
+          <meta property="og:image:height" content="630" />
+          <meta property="og:image:alt" content={title} />
+          <meta name="twitter:card" content="summary_large_image" />
+        </>
+      )
+    }
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href={fontsUrl} rel="stylesheet" />
