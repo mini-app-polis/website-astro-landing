@@ -75,6 +75,37 @@ for (const [path, canonical] of [
   });
 }
 
+/** The page's preview tags and icons, each naming a file the site serves. */
+async function sharing(path, host) {
+  const { body } = await load(path);
+  const meta = (name) => body.match(new RegExp(`<meta (?:property|name)="${name}" content="([^"]+)"`))?.[1];
+  for (const name of ["description", "og:title", "og:description", "og:url", "og:image:alt"]) {
+    assert.ok(meta(name), `${path} has no ${name}`);
+  }
+  assert.equal(meta("twitter:card"), "summary_large_image");
+  const image = new URL(meta("og:image"));
+  assert.equal(image.host, host);
+  // kaianolevine.com sends most other paths to the links page.
+  assert.match(image.pathname, /^\/assets\//);
+  const icons = [...body.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(icons.length >= 2, `${path} icons: ${icons}`);
+  for (const file of [image.pathname, ...icons]) assert.equal((await load(file)).status, 200, file);
+}
+
+for (const [path, host] of [
+  ["/", "kaianolevine.com"],
+  ["/libby/", "libby.kaianolevine.com"],
+  ["/links/", "links.kaianolevine.com"],
+]) {
+  test(`${path} has an icon and a preview when it is shared`, () => sharing(path, host));
+}
+
+test("robots.txt names the sitemap, which lists the home page alone", async () => {
+  assert.match((await load("/robots.txt")).body, /^Sitemap: https:\/\/kaianolevine\.com\/sitemap\.xml$/m);
+  const { body } = await load("/sitemap.xml");
+  assert.deepEqual([...body.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]), ["https://kaianolevine.com/"]);
+});
+
 test("the home page does not link to the unlisted pages", async () => {
   const links = hrefs((await load("/")).body);
   assert.equal(links.some((l) => /libby|links\./.test(l)), false);
