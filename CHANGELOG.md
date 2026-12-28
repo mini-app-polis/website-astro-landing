@@ -1,5 +1,11 @@
 # Changelog
 
+# [1.6.0](https://github.com/mini-app-polis/website-astro-landing/compare/v1.5.0...v1.6.0) (2026-12-28)
+
+### Features
+
+* **seo:** give every page an icon and a share preview, and add a not-found page ([121e935](https://github.com/mini-app-polis/website-astro-landing/commit/121e9352d9a02d8758afba80b3f8b7b496990872))
+
 # [1.5.0](https://github.com/mini-app-polis/website-astro-landing/compare/v1.4.1...v1.5.0) (2026-12-28)
 
 ### Features
