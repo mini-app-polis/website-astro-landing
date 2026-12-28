@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchPage, groupLinks, pageUrl, paragraphs } from "../../src/lib/pages.ts";
+import { displayAddress, fetchPage, groupLinks, pageUrl, paragraphs } from "../../src/lib/pages.ts";
 
 const respond = (status, body) => async () =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -105,4 +105,9 @@ test("links group by heading in the order the groups first appear, ungrouped fir
     ],
   );
   assert.deepEqual(groupLinks([]), []);
+});
+
+test("displayAddress leaves out the scheme, www, the query and the last slash", () => {
+  assert.equal(displayAddress("https://www.a.example/"), "a.example");
+  assert.equal(displayAddress("https://a.example/b/c/?d=1"), "a.example/b/c");
 });

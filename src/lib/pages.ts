@@ -94,6 +94,12 @@ export function groupLinks(links: PageLink[]): LinkGroup[] {
   return groups;
 }
 
+/** A link's address as shown under its label: no scheme, no slash at the end. */
+export function displayAddress(url: string): string {
+  const { host, pathname } = new URL(url);
+  return `${host.replace(/^www\./, "")}${pathname}`.replace(/\/+$/, "");
+}
+
 /** The text's paragraphs: split on blank lines, trimmed, empty ones dropped. */
 export function paragraphs(text: string): string[] {
   return text
